@@ -26,7 +26,8 @@ A key belongs to **one workspace** and acts on behalf of the workspace, not a pe
 | `posts:write` | Create, edit and delete posts and translations. |
 | `posts:publish` | Publish, schedule and unpublish (see [Integrations can publish](#integrations-can-publish)). |
 | `categories:write` | Create, edit and delete categories. |
-| `assets:write` | Upload images. |
+| `assets:write` | Upload images (`POST /assets` and `POST /uploads`). |
+| `uploads:write` | Upload images and MP4 videos with `POST /uploads`. **Nothing else**: a key whose only scope is `uploads:write` gets `403` on every other endpoint, including the read-only ones, and can't be used with MCP. Use it for unattended agents. |
 | `settings:write` | Update workspace and widget settings. |
 | `members:admin` | Invite members. |
 | `subscribers:read` | List and read email subscribers. |
@@ -34,7 +35,7 @@ A key belongs to **one workspace** and acts on behalf of the workspace, not a pe
 | `newsletters:read` | List newsletters and the posts waiting for the next one. |
 | `newsletters:write` | Create and edit newsletter drafts. Sending is only possible from the dashboard. |
 
-Reading the workspace, locales, categories, widget settings and members only needs a valid key. A missing scope returns `403`.
+Reading the workspace, locales, categories, widget settings and members only needs a valid key (except upload-only keys, see above). A missing scope returns `403`.
 
 ### Integrations can publish
 
@@ -84,9 +85,12 @@ Errors use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/probl
   "title": "Forbidden",
   "status": 403,
   "detail": "Publishing from integrations is disabled for this workspace. A workspace admin can enable it in Settings → API.",
-  "code": "forbidden"
+  "code": "forbidden",
+  "error": "Publishing from integrations is disabled for this workspace. A workspace admin can enable it in Settings → API."
 }
 ```
+
+`error` repeats `detail`, for clients that only read `{ "error": "…" }`.
 
 | Status | `code` | When |
 | --- | --- | --- |
@@ -94,6 +98,8 @@ Errors use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/probl
 | 403 | `forbidden` | Missing scope, or a change to a live post while publishing is disabled for integrations. |
 | 404 | `not_found` | Unknown post, category or endpoint. |
 | 409 | `conflict` | Conflicting state. |
+| 413 | `too_large` | Upload over the size limit (`POST /uploads`). |
+| 415 | `unsupported_type` | Upload that isn't a GIF, PNG, JPEG, WebP or MP4 file (`POST /uploads`). |
 | 412 | `precondition_failed` | `If-Match` doesn't match the current version. `details.currentVersion` has the current one. |
 | 422 | `validation` | Invalid body. `errors[]` lists `{ path, message }` for schema errors. |
 | 429 | `rate_limited` | Too many requests. |
@@ -101,6 +107,8 @@ Errors use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/probl
 ### Rate limits
 
 **120 requests per minute per API key** (fixed window). Every response includes `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds until the window resets). The counter is kept in memory per server process.
+
+`POST /uploads` has its own limit on top: **60 uploads per hour per key** by default (`UPLOAD_RATE_PER_HOUR`). Over it, you get `429` with a `Retry-After` header.
 
 ### Pagination
 
@@ -135,6 +143,7 @@ The API allows any origin, but **never put an API key in browser code**. For pub
 | PATCH | `/categories/{categoryId}` | `categories:write` | Update. |
 | DELETE | `/categories/{categoryId}` | `categories:write` | Delete. |
 | POST | `/assets` | `assets:write` | Upload an image (multipart `file`, or JSON `{ "url" }`). |
+| POST | `/uploads` | `uploads:write` or `assets:write` | Upload a GIF, PNG, JPEG, WebP or MP4 file up to 15 MB (multipart `file`). See [Upload a file](#upload-a-file-gif-mp4-from-a-script-or-agent). |
 | GET | `/widget-settings` | — | Widget settings and the embed snippet. |
 | PATCH | `/widget-settings` | `settings:write` | Update widget settings. |
 | GET | `/members` | — | List members. |
@@ -229,6 +238,28 @@ curl -X POST "$FL/assets" \
 ```
 
 PNG, JPEG, WebP, GIF and AVIF are accepted, up to 10 MB. Images are converted to WebP, except animated GIFs. URL imports only fetch public `http(s)` addresses: private and loopback networks and redirects are refused. Use the returned URL in Markdown: `![Screenshot](https://…)`.
+
+### Upload a file (GIF, MP4) from a script or agent
+
+`POST /uploads` is for files too big to pass around as base64, such as a demo GIF or MP4 recorded by an agent. Create a key with only the **`uploads:write`** scope (**Settings → API & MCP → API keys → Create key → Uploads only**), then:
+
+```bash
+curl -sS -X POST https://changelog.tools.nailted.com/api/v1/uploads \
+  -H "Authorization: Bearer $FEATHERLOG_API_KEY" \
+  -F "workspace=hris" -F "file=@demo.gif"
+```
+
+```json
+{ "url": "https://…/uploads/images/…/Xb3k9q0Lm2Wv7c5B.gif", "mimeType": "image/gif", "bytes": 1234567, "width": 1280, "height": 800 }
+```
+
+- `Authorization: Bearer fl_live_…`. The `Bearer` prefix is required.
+- `file` (required) is the file. `workspace` (optional) is the workspace slug. A key belongs to one workspace, so this is only a check: another workspace's slug returns `403`.
+- **Accepted:** GIF, PNG, JPEG, WebP and MP4, **detected from the file's content**. The file name, extension and `Content-Type` sent by the client are ignored. SVG, HTML and anything else return `415`. A file that starts like an image but isn't valid returns `422`.
+- **Size:** up to 15 MB (`UPLOAD_MAX_MB`). Above that, `413`.
+- GIFs, animated WebP and MP4 are stored byte for byte. Still PNG, JPEG and WebP images are converted to WebP (max 2000 px wide, metadata removed), like every other upload; `mimeType` tells you what was stored.
+- The file gets a random name and is served with the right `Content-Type`. `width` and `height` are included when they can be read (images and most MP4s).
+- Use the URL in Markdown: `![Demo of the new filters](url)`. An `.mp4` URL renders as a muted, looping, autoplaying video, which is much lighter than the same clip as a GIF. In newsletters it becomes a link.
 
 ### List posts
 

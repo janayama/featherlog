@@ -290,6 +290,34 @@ function isExternal(href: string, baseUrl: string | undefined): boolean {
   }
 }
 
+/** An `.mp4` file URL (path only; the query string and fragment don't count). */
+function isVideoFile(src: string): boolean {
+  return /\.mp4$/i.test(src.split(/[?#]/, 1)[0] ?? "");
+}
+
+function videoElement(img: Element): Element {
+  const { src, alt, title, width, height, style } = img.properties;
+  const label = typeof alt === "string" && alt.trim() ? alt.trim() : undefined;
+  return {
+    type: "element",
+    tagName: "video",
+    properties: {
+      src,
+      autoPlay: true,
+      muted: true,
+      loop: true,
+      playsInline: true,
+      preload: "metadata",
+      ...(label ? { ariaLabel: label } : {}),
+      ...(typeof title === "string" && title ? { title } : {}),
+      ...(width !== undefined ? { width } : {}),
+      ...(height !== undefined ? { height } : {}),
+      ...(style !== undefined ? { style } : {}),
+    },
+    children: [],
+  };
+}
+
 function transformHast(tree: HastRoot, ctx: Context, baseUrl: string | undefined): void {
   visit(tree, "element", (node: Element, index, parent) => {
     if (!parent || index === undefined) return;
@@ -326,6 +354,12 @@ function transformHast(tree: HastRoot, ctx: Context, baseUrl: string | undefined
       node.properties[KEY_PROP] = undefined;
       const size = key === undefined ? undefined : ctx.imageSizes.get(String(key));
       if (size) Object.assign(node.properties, sizeToProperties(size));
+      if (isVideoFile(node.properties.src)) {
+        // `![alt](…/demo.mp4)`: a silent looping clip (much lighter than a GIF). Built here, after
+        // sanitizing, from the already-checked `src` (http/https only) and fixed attributes.
+        parent.children[index] = videoElement(node);
+        return SKIP;
+      }
       node.properties.loading = "lazy";
       node.properties.decoding = "async";
     }

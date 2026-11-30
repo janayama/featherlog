@@ -10,6 +10,7 @@ export const SCOPES = [
   "posts:publish",
   "categories:write",
   "assets:write",
+  "uploads:write",
   "settings:write",
   "members:admin",
   "subscribers:read",
@@ -25,7 +26,7 @@ export type Permission = Scope | "posts:write_any" | "workspace:delete" | "works
 const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   owner: [...SCOPES, "posts:write_any", "workspace:delete", "workspace:transfer"],
   admin: [...SCOPES, "posts:write_any"],
-  editor: ["posts:read", "posts:write", "posts:publish", "assets:write"],
+  editor: ["posts:read", "posts:write", "posts:publish", "assets:write", "uploads:write"],
 };
 
 /** Where a change originated. Stored on posts as `created_via`. */
@@ -67,6 +68,24 @@ export function can(actor: Actor, perm: Permission): boolean {
 
 export function assertCan(ctx: Pick<Ctx, "actor">, perm: Permission) {
   if (!can(ctx.actor, perm)) throw forbidden(`Missing permission: ${perm}`);
+}
+
+/**
+ * An API key whose only scope is `uploads:write`. Such keys are meant for unattended agents that
+ * upload media (`POST /api/v1/uploads`) and must not reach anything else, including read-only
+ * endpoints that don't otherwise check scopes.
+ */
+export function isUploadOnlyKey(actor: Actor): boolean {
+  return (
+    actor.kind === "api_key" &&
+    actor.scopes.length > 0 &&
+    actor.scopes.every((s) => s === "uploads:write")
+  );
+}
+
+/** Uploading files: the dedicated `uploads:write` scope, or the broader `assets:write`. */
+export function canUpload(actor: Actor): boolean {
+  return can(actor, "uploads:write") || can(actor, "assets:write");
 }
 
 export function actorUserId(actor: Actor): string | null {

@@ -34,6 +34,8 @@ Boolean variables accept `true`/`1` (on) and `false`/`0`/empty (off).
 | `S3_ACCESS_KEY_ID` | — | Required with `s3`. |
 | `S3_SECRET_ACCESS_KEY` | — | Required with `s3`. |
 | `S3_PUBLIC_URL` | — | Public base URL of the bucket, for example `https://files.example.com`. If it is not set, files are proxied through `<APP_URL>/uploads/…`. |
+| `UPLOAD_MAX_MB` | `15` | Largest file accepted by `POST /api/v1/uploads`, in MB (up to 100). |
+| `UPLOAD_RATE_PER_HOUR` | `60` | Uploads per API key per hour on `POST /api/v1/uploads`. |
 
 ## Email
 

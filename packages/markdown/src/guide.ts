@@ -40,6 +40,8 @@ text) and it is embedded as a player:
 - Image syntax also embeds a video and lets you set a title and size:
   \`![Product tour](https://vimeo.com/76979871 =640x360)\`
 - To show a plain link instead of a player, use link syntax: \`[https://youtu.be/…](https://youtu.be/…)\`
+- An uploaded \`.mp4\` file in image syntax plays as a muted, looping clip (lighter than a GIF):
+  \`![New filters in action](https://…/demo.mp4)\`. Upload it with \`POST /api/v1/uploads\`.
 
 ## Categories
 A paragraph containing only category names in square brackets tags the post with those

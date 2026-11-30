@@ -135,7 +135,7 @@ It requires Node.js 20 or newer. Set `FEATHERLOG_DEBUG=1` to log protocol errors
 | `preview_markdown` | Renders Markdown exactly like the public page, to check categories and embeds. |
 | `list_categories` | Categories with names per language and color. |
 | `create_category` | Creates a category (`color`, `names` per locale). |
-| `upload_image` | Uploads an image from a public URL or base64 data. Returns its URL and a ready-made `![](url)`. |
+| `upload_image` | Uploads an image from a public URL or base64 data. Returns its URL and a ready-made `![](url)`. For large files (GIFs, MP4), see [Uploading large files](#uploading-large-files). |
 | `get_widget_settings` | Widget behavior settings and the embed snippet. |
 | `update_widget_settings` | Changes the badge delay, posts shown, count expiry, soft hide, eye-catcher or color. |
 | `list_pending_newsletter_posts` | Published posts that the next newsletter would include. |
@@ -145,6 +145,19 @@ It requires Node.js 20 or newer. Set `FEATHERLOG_DEBUG=1` to log protocol errors
 | `set_newsletter_translation` | Creates or replaces one language of a draft newsletter. |
 
 Write tools accept `expectedVersion`, the `version` from the last read. If someone edited the post in the meantime, the call fails instead of overwriting their changes.
+
+### Uploading large files
+
+`upload_image` takes a public URL or the whole file as base64 inside the tool call, which doesn't work for a 1–6 MB demo GIF. Agents that can run shell commands (for example a scheduled Claude Code task) should upload with `curl` instead, using a workspace API key with the **`uploads:write`** scope (**Settings → API & MCP → API keys → Create key → Uploads only**):
+
+```bash
+curl -sS -X POST https://changelog.tools.nailted.com/api/v1/uploads \
+  -H "Authorization: Bearer $FEATHERLOG_API_KEY" \
+  -F "workspace=hris" -F "file=@demo.gif"
+# → { "url": "https://…/….gif", "mimeType": "image/gif", "bytes": 1234567, "width": 1280, "height": 800 }
+```
+
+Then use the returned `url` in the post's Markdown, `![Demo](url)`, through `create_post` or `set_translation`. GIF, PNG, JPEG, WebP and MP4 are accepted, up to 15 MB. An MP4 renders as a muted looping video and is much lighter than a GIF. An upload-only key works only with `POST /api/v1/uploads`: it can't read, create, publish or delete posts, and the MCP endpoint refuses it. Details in [api.md](api.md#upload-a-file-gif-mp4-from-a-script-or-agent).
 
 ## Resources
 

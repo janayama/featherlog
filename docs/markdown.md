@@ -70,6 +70,12 @@ Only `http`, `https` and `mailto` links are allowed. External links open in a ne
 
 Upload images in the editor (drag and drop or paste), or use any public `http`/`https` URL. Uploaded images are converted to WebP and resized to a maximum width of 2000 px. Animated GIFs are kept as they are.
 
+An image whose URL ends in `.mp4` is shown as a short silent clip: muted, looping, autoplaying, inline on phones. Upload MP4s with the API (`POST /api/v1/uploads`); they are much lighter than the same clip as a GIF. The alt text becomes the video's label, and sizing works the same as for images. In newsletter emails the clip becomes a link.
+
+```markdown
+![The new filters in action](https://changelog.example.com/uploads/videos/…/demo.mp4)
+```
+
 ### Image sizing
 
 Add `=WIDTHxHEIGHT` before the closing parenthesis (Headway-compatible):

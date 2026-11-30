@@ -17,6 +17,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   typedRoutes: false,
   images: { unoptimized: true },
+  experimental: {
+    // The proxy (src/proxy.ts) runs on every request and only forwards the first N bytes of a
+    // body (10 MB by default). Uploads (`POST /api/v1/uploads`, UPLOAD_MAX_MB ≤ 100) need more.
+    proxyClientMaxBodySize: "101mb",
+  },
   async headers() {
     return [
       {

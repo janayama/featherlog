@@ -42,6 +42,11 @@ export async function emailBodyHtml(md: string, accent: string, baseUrl: string)
         (_m, src: string, title?: string) => `<p><a href="${src}">▶ ${title || "Video"}</a></p>`,
       )
       .replace(/<iframe[^>]*src="([^"]+)"[^>]*><\/iframe>/g, '<a href="$1">▶ Video</a>')
+      // Uploaded MP4 clips (`<video src=…>`) don't play in email: link to the file instead.
+      .replace(
+        /<video[^>]*?\ssrc="([^"]+)"[^>]*?(?:aria-label="([^"]*)")?[^>]*><\/video>/g,
+        (_m, src: string, label?: string) => `<a href="${src}">▶ ${label || "Video"}</a>`,
+      )
       .replace(/\s(?:class|style|loading|decoding|data-[\w-]+)="[^"]*"/g, "")
       .replace(
         /<(h1|h2|h3|p|ul|ol|li|blockquote|img|hr|pre|code|table|td|th)(\s|>|\/)/g,

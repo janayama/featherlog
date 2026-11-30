@@ -41,6 +41,10 @@ const schema = z.object({
   NEWSLETTER_RATE_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(120),
   /** Mailgun "HTTP webhook signing key": turns on /api/webhooks/mailgun (bounces, complaints). */
   MAILGUN_WEBHOOK_SIGNING_KEY: z.string().optional(),
+  /** Largest file accepted by `POST /api/v1/uploads`, in MB (the proxy body limit caps it at 100). */
+  UPLOAD_MAX_MB: z.coerce.number().positive().max(100).default(15),
+  /** Uploads per API key per hour on `POST /api/v1/uploads`. */
+  UPLOAD_RATE_PER_HOUR: z.coerce.number().int().min(1).max(100_000).default(60),
   MIGRATE_ON_START: bool,
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
 });
