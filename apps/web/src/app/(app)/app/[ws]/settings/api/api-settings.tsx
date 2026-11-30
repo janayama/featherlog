@@ -271,7 +271,16 @@ export function ApiSettings(props: {
                 />
               </Field>
               <fieldset className="grid gap-2">
-                <legend className="mb-1 text-sm font-medium">{t("keys.scopes")}</legend>
+                <legend className="mb-1 flex w-full items-center justify-between text-sm font-medium">
+                  {t("keys.scopes")}
+                  <button
+                    type="button"
+                    className="text-xs font-normal text-fg-muted underline hover:text-fg"
+                    onClick={() => setScopes(["uploads:write"])}
+                  >
+                    {t("keys.uploadsOnly")}
+                  </button>
+                </legend>
                 {SCOPES.map((s) => (
                   <label key={s} className="flex items-center gap-2 text-sm">
                     <input

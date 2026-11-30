@@ -1,5 +1,5 @@
 import { requireMcpAuth } from "@better-auth/mcp";
-import { SCOPES, type Scope, verifyApiKey } from "@featherlog/core";
+import { isUploadOnlyKey, SCOPES, type Scope, verifyApiKey } from "@featherlog/core";
 import { schema } from "@featherlog/db";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { eq } from "drizzle-orm";
@@ -69,6 +69,19 @@ async function handle(request: Request) {
           id: null,
         },
         { status: 401 },
+      );
+    }
+    if (isUploadOnlyKey(verified.actor)) {
+      return Response.json(
+        {
+          jsonrpc: "2.0",
+          error: {
+            code: -32001,
+            message: "This API key can only upload files (POST /api/v1/uploads)",
+          },
+          id: null,
+        },
+        { status: 403 },
       );
     }
     const principal: McpPrincipal = {

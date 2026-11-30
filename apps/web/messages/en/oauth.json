@@ -17,6 +17,7 @@
     "posts:publish": "Publish, schedule and unpublish posts",
     "categories:write": "Manage categories",
     "assets:write": "Upload images",
+    "uploads:write": "Upload images and videos",
     "settings:write": "Change workspace and widget settings",
     "members:admin": "Invite and manage team members",
     "subscribers:read": "View email subscribers",

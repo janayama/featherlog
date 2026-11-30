@@ -1,5 +1,6 @@
 import { assets } from "@featherlog/db";
-import { assertCan, type Ctx } from "./auth";
+import { type Ctx, canUpload } from "./auth";
+import { forbidden } from "./errors";
 import { newId } from "./ids";
 
 export type AssetInput = {
@@ -12,7 +13,7 @@ export type AssetInput = {
 
 /** Records an uploaded file (the bytes are already in storage). */
 export async function createAsset(ctx: Ctx, input: AssetInput) {
-  assertCan(ctx, "assets:write");
+  if (!canUpload(ctx.actor)) throw forbidden("Missing permission: uploads:write");
   const [row] = await ctx.db
     .insert(assets)
     .values({

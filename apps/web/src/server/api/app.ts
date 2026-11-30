@@ -3,6 +3,7 @@ import {
   AppError,
   CreateCategoryInput,
   type Ctx,
+  canUpload,
   createCategory,
   createNewsletter,
   createPost,
@@ -17,6 +18,7 @@ import {
   InviteInput,
   inviteMember,
   isAppError,
+  isUploadOnlyKey,
   ListSubscribersInput,
   LOCALES,
   listCandidatePosts,
@@ -59,7 +61,14 @@ import { ZodError } from "zod";
 import { db } from "@/lib/db";
 import { invitationEmail } from "@/lib/emails";
 import { env } from "@/lib/env";
-import { storeImage, UploadError } from "@/lib/images";
+import {
+  formatMb,
+  storeImage,
+  storeUpload,
+  UnsupportedMediaError,
+  UploadError,
+  UploadTooLargeError,
+} from "@/lib/images";
 import { logger } from "@/lib/logger";
 import { sendMailSafe } from "@/lib/mailer";
 import { appUrl } from "@/lib/urls";
@@ -80,6 +89,9 @@ type Vars = { ctx: Ctx; workspace: Workspace; principal: string };
 type Env = { Variables: Vars };
 
 const limiter = memoryRateLimiter(120, 60_000);
+const uploadLimiter = memoryRateLimiter(env.UPLOAD_RATE_PER_HOUR, 3_600_000);
+const UPLOAD_MAX_BYTES = Math.floor(env.UPLOAD_MAX_MB * 1024 * 1024);
+const UPLOADS_PATH = "/api/v1/uploads";
 
 /* ------------------------------------------------------------------ */
 /* Errors (RFC 9457 problem+json)                                      */
@@ -99,6 +111,7 @@ function problem(
     409: "Conflict",
     412: "Precondition Failed",
     413: "Payload Too Large",
+    415: "Unsupported Media Type",
     422: "Unprocessable Content",
     428: "Precondition Required",
     429: "Too Many Requests",
@@ -111,6 +124,8 @@ function problem(
       status,
       detail,
       code,
+      // Same message under `error`, for clients that only look for `{ "error": "…" }`.
+      error: detail,
       ...extra,
     }),
     { status, headers: { "Content-Type": "application/problem+json" } },
@@ -133,6 +148,7 @@ const Problem = z
     title: z.string(),
     status: z.number(),
     detail: z.string(),
+    error: z.string().openapi({ description: "Same as `detail`" }),
     code: z.string(),
   })
   .openapi("Problem");
@@ -313,6 +329,8 @@ api.onError((err) => {
   if (isAppError(err))
     return problem(err.status, err.code, err.message, err.details ? { details: err.details } : {});
   if (err instanceof ZodError) return zodProblem(err);
+  if (err instanceof UploadTooLargeError) return problem(413, "too_large", err.message);
+  if (err instanceof UnsupportedMediaError) return problem(415, "unsupported_type", err.message);
   if (err instanceof UploadError) return problem(422, "validation", err.message);
   logger.error({ err }, "api error");
   return problem(500, "internal", "Unexpected error");
@@ -334,6 +352,13 @@ api.use("*", async (c, next) => {
   c.header("RateLimit-Remaining", String(rl.remaining));
   c.header("RateLimit-Reset", String(rl.resetSeconds));
   if (!rl.allowed) return problem(429, "rate_limited", "Too many requests, slow down");
+  // Upload-only keys (just `uploads:write`) reach `POST /uploads` and nothing else, not even the
+  // read endpoints that need no scope.
+  if (
+    isUploadOnlyKey(verified.actor as Actor) &&
+    !(c.req.method === "POST" && c.req.path.replace(/\/+$/, "") === UPLOADS_PATH)
+  )
+    return problem(403, "forbidden", "This API key can only upload files (`POST /api/v1/uploads`)");
   const workspace = await getWorkspace(db, verified.workspaceId);
   c.set("workspace", workspace);
   c.set("principal", `key:${verified.apiKeyId}`);
@@ -938,6 +963,114 @@ api.openapi(
     const asset = await storeImage(ctx(c), { ...input, folder: "images" });
     return c.json(
       { id: asset.id, url: asset.url, width: asset.width, height: asset.height, mime: asset.mime },
+      201,
+    );
+  },
+);
+
+/* ---------- uploads ---------- */
+
+api.openapi(
+  createRoute({
+    method: "post",
+    path: "/uploads",
+    tags: ["Assets"],
+    summary: "Upload an image or video file",
+    description: [
+      "For agents and scripts that upload large files (a demo GIF or MP4) with `curl -F file=@demo.gif`.",
+      "Send `multipart/form-data` with a `file` field and, optionally, `workspace` (slug; it must be the key's own workspace).",
+      `Accepted: GIF, PNG, JPEG, WebP and MP4, detected from the file's content. Max ${formatMb(UPLOAD_MAX_BYTES)} (\`413\` above that).`,
+      `Still images are stored as WebP; GIFs, animated WebP and MP4 are kept as uploaded.`,
+      `Limited to ${env.UPLOAD_RATE_PER_HOUR} uploads per key per hour.`,
+      "Requires `uploads:write` (or `assets:write`). Returns a public URL to use in Markdown: `![alt](url)`; `.mp4` URLs render as a muted, looping video.",
+    ].join(" "),
+    request: {
+      body: {
+        required: true,
+        content: {
+          "multipart/form-data": {
+            schema: z.object({
+              file: z.any().openapi({ type: "string", format: "binary" }),
+              workspace: z.string().optional().openapi({
+                description: "Workspace slug; only checked against the key's workspace",
+              }),
+            }),
+          },
+        },
+      },
+    },
+    responses: {
+      201: json(
+        z.object({
+          url: z
+            .string()
+            .openapi({ example: "https://changelog.example.com/uploads/images/…/x.gif" }),
+          mimeType: z.enum(["image/gif", "image/png", "image/jpeg", "image/webp", "video/mp4"]),
+          bytes: z.number().int(),
+          width: z.number().int().optional(),
+          height: z.number().int().optional(),
+        }),
+        "Created",
+      ),
+      ...errorResponses,
+      413: {
+        description: "File too large",
+        content: { "application/problem+json": { schema: Problem } },
+      },
+      415: {
+        description: "Not a GIF, PNG, JPEG, WebP or MP4 file",
+        content: { "application/problem+json": { schema: Problem } },
+      },
+      429: {
+        description: "Upload rate limit reached",
+        content: { "application/problem+json": { schema: Problem } },
+      },
+    },
+  }),
+  async (c) => {
+    const actor = ctx(c).actor;
+    if (!canUpload(actor))
+      return problem(403, "forbidden", "Missing scope: uploads:write") as never;
+    const rl = uploadLimiter.hit(c.get("principal"));
+    if (!rl.allowed) {
+      const res = problem(
+        429,
+        "rate_limited",
+        `Upload limit reached (${rl.limit} per hour). Try again in ${Math.ceil(rl.resetSeconds / 60)} min.`,
+      );
+      res.headers.set("Retry-After", String(rl.resetSeconds));
+      return res as never;
+    }
+    const tooLarge = () =>
+      problem(413, "too_large", `File is larger than ${formatMb(UPLOAD_MAX_BYTES)}.`) as never;
+    // Refuse oversized bodies before reading them (the multipart envelope adds a few hundred bytes).
+    const length = Number(c.req.header("content-length") ?? 0);
+    if (length > UPLOAD_MAX_BYTES + 64 * 1024) return tooLarge();
+    if (!(c.req.header("content-type") ?? "").includes("multipart/form-data"))
+      throw new AppError("validation", "Send `multipart/form-data` with a `file` field");
+    let form: FormData;
+    try {
+      form = await c.req.formData();
+    } catch {
+      throw new AppError("validation", "Could not read the multipart body");
+    }
+    const slug = form.get("workspace") ?? c.req.query("workspace");
+    if (typeof slug === "string" && slug.trim() && slug.trim() !== ws(c).slug)
+      return problem(403, "forbidden", "This API key belongs to another workspace") as never;
+    const file = form.get("file");
+    if (!(file instanceof File)) throw new AppError("validation", "Missing `file` field");
+    if (file.size > UPLOAD_MAX_BYTES) return tooLarge();
+    const asset = await storeUpload(ctx(c), Buffer.from(await file.arrayBuffer()), {
+      maxBytes: UPLOAD_MAX_BYTES,
+    });
+    return c.json(
+      {
+        url: asset.url,
+        mimeType: asset.mime as "image/gif",
+        bytes: asset.size,
+        ...(asset.width ? { width: asset.width } : {}),
+        ...(asset.height ? { height: asset.height } : {}),
+      },
       201,
     );
   },

@@ -105,7 +105,8 @@ body {
   padding-inline-start: 1em;
   color: var(--fg-muted);
 }
-.fl-prose img {
+.fl-prose img,
+.fl-prose video {
   max-width: 100%;
   height: auto;
   border-radius: 8px;

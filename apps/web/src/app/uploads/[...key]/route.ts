@@ -1,3 +1,4 @@
+import { parseRange } from "@/lib/http-range";
 import { storage } from "@/lib/storage";
 import { emailCopy, needsEmailCopy } from "@/server/media";
 
@@ -48,9 +49,32 @@ export async function GET(req: Request, { params }: { params: Promise<{ key: str
     "Content-Length": String(file.body.length),
     "Cache-Control": "public, max-age=31536000, immutable",
     "X-Content-Type-Options": "nosniff",
+    "Accept-Ranges": "bytes",
   };
   // SVGs can carry scripts: neutralize them when opened directly.
   if (ext === "svg")
     headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+  // Byte ranges: Safari won't play a <video> whose server ignores them.
+  const range = req.headers.get("range");
+  if (range) {
+    const r = parseRange(range, file.body.length);
+    if (r === "invalid") {
+      return new Response(null, {
+        status: 416,
+        headers: { "Content-Range": `bytes */${file.body.length}`, "Accept-Ranges": "bytes" },
+      });
+    }
+    if (r) {
+      const part = file.body.subarray(r.start, r.end + 1);
+      return new Response(new Uint8Array(part), {
+        status: 206,
+        headers: {
+          ...headers,
+          "Content-Length": String(part.length),
+          "Content-Range": `bytes ${r.start}-${r.end}/${file.body.length}`,
+        },
+      });
+    }
+  }
   return new Response(new Uint8Array(file.body), { headers });
 }

@@ -17,6 +17,7 @@
     "posts:publish": "Publicar, programar y despublicar entradas",
     "categories:write": "Gestionar categorías",
     "assets:write": "Subir imágenes",
+    "uploads:write": "Subir imágenes y vídeos",
     "settings:write": "Cambiar ajustes del espacio y del widget",
     "members:admin": "Invitar y gestionar al equipo",
     "subscribers:read": "Ver los suscriptores por email",
