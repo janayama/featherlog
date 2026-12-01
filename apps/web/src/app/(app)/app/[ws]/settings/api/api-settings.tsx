@@ -88,7 +88,7 @@ function PublishingSettings({ workspace, initial }: { workspace: string; initial
       </fieldset>
       {mode === "delayed" ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field label={t("delay")} htmlFor="publish-delay" hint={t("delayHint")}>
               <Input
                 id="publish-delay"
@@ -172,7 +172,7 @@ function ScheduledSendSettings({
         );
       }}
     >
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-2">
         <Field label={t("delay")} htmlFor="send-delay" hint={t("delayHint")}>
           <Input
             id="send-delay"
