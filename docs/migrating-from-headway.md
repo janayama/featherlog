@@ -92,7 +92,7 @@ Each post has one translation per language, so "Dark mode" in English and "Modo 
 There is no automatic Headway importer yet. It is on the roadmap. For now:
 
 - **Copy recent posts by hand.** Create a post, paste the content (Headway's Markdown, including `![](url =300x200)` image sizing, works unchanged) and set the original date as the publication date before publishing.
-- **Script it.** If you have an export or can scrape your old changelog, use the [REST API](api.md) to create posts with their original `publishedAt`. The API accepts dates in the past. Create drafts and publish them from the dashboard, or turn on *Integrations can publish* for the import.
+- **Script it.** If you have an export or can scrape your old changelog, use the [REST API](api.md) to create posts with their original `publishedAt`. The API accepts dates in the past. Create drafts and publish them from the dashboard, or set *When an integration publishes a post* to *Publish right away* for the import.
 - **Let an agent do it.** Connect Claude or another MCP client ([mcp.md](mcp.md)) and ask it to recreate posts from your old changelog page, as drafts for you to review.
 
 Old Headway image URLs keep working only as long as Headway hosts them. Re-upload important images: `POST /api/v1/assets` with `{ "url": "…" }`, or the `upload_image` MCP tool.

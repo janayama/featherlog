@@ -96,6 +96,18 @@
       "approve": "Aprobar y publicar",
       "approveSchedule": "Aprobar y programar",
       "returnToDraft": "Devolver a borrador"
+    },
+    "scheduled": {
+      "title": "Programado para el {date}",
+      "by": "por {actor}. Se publicará solo salvo que lo detengas.",
+      "publishNow": "Publicar ya",
+      "publishNowTitle": "¿Publicar este post ahora?",
+      "publishNowDescription": "Aparecerá ya en el changelog y en el widget.",
+      "publishNowDone": "Publicado",
+      "toDraft": "Pasar a borrador",
+      "toDraftTitle": "¿Pasar este post a borrador?",
+      "toDraftDescription": "No se publicará. Podrás editarlo y publicarlo cuando quieras.",
+      "toDraftDone": "Ha vuelto a borrador"
     }
   },
   "sentToReview": "Enviada a revisión el {date}"

@@ -48,6 +48,7 @@ import {
 import { fetchPublicUrl } from "../api/ssrf";
 import { queueNewsletterGeneration } from "../jobs";
 import { scheduleSendForIntegration } from "../newsletters/schedule";
+import { announceDelayedPost } from "../posts/delayed";
 
 /** Who is calling the MCP endpoint. */
 export type McpPrincipal =
@@ -58,7 +59,7 @@ const INSTRUCTIONS = `Featherlog is a changelog: you write product updates ("pos
 
 - Posts have one translation per language (\`translations: { en: { title, contentMd }, es: {...} }\`). Use \`get_workspace\` to see enabled languages and categories.
 - Write content in Markdown. Label a post with categories by adding a paragraph with the category name in brackets, e.g. \`[New]\` or \`[Fix] [Improvement]\` (names in that translation's language). Read the \`featherlog://guide/markdown\` resource for all syntax (video embeds, image sizing).
-- New posts are drafts. Publishing (\`publish_post\`/\`schedule_post\`) may be disabled for integrations by the workspace. Then the post goes to the **review queue** instead (\`status: "in_review"\`): a human approves it from the dashboard. The response includes \`adminUrl\` (link to review it) and \`pendingReviewCount\` (posts waiting in total) — share both when you tell the team (e.g. in Slack) that there is a new update to review. You can also send a draft to review explicitly with \`request_review\`, and list the queue with \`list_posts\` and \`status: "in_review"\`.
+- New posts are drafts. What publishing (\`publish_post\`/\`schedule_post\`) does depends on the workspace (\`get_workspace\` → \`publishMode\`): \`direct\` publishes; \`delayed\` schedules the post at least \`publishDelayHours\` ahead (status \`scheduled\`) and emails the team, who can publish it right away or take it back to draft — you can still edit it until it goes live, but not after; \`review\` sends the post to the **review queue** instead (\`status: "in_review"\`): a human approves it from the dashboard. The response includes \`adminUrl\` (link to review it) and \`pendingReviewCount\` (posts waiting in total) — share both when you tell the team (e.g. in Slack) that there is a new update to review. You can also send a draft to review explicitly with \`request_review\`, and list the queue with \`list_posts\` and \`status: "in_review"\`.
 - Prefer updating an existing draft over creating duplicates. Pass \`expectedVersion\` from the last read to avoid overwriting human edits.
 - Newsletters are product-update emails made from the posts published since the previous one (\`list_pending_newsletter_posts\`). \`get_workspace\` returns \`newsletter\`: how many posts are pending, when the last one went out and whether you may send. After publishing posts, if several are pending or the last newsletter is about a month old, suggest preparing the next one. \`create_newsletter_draft\` prepares it (write the text yourself per language, or let the server write it).
 - To send it: when \`newsletter.canSend\` is true, \`send_newsletter\` schedules it (at least \`newsletter.minDelayHours\` later, 24 unless the workspace changed it) and emails the team a copy to send it right away or cancel it. Otherwise a person sends it from the dashboard at the returned \`adminUrl\`. Only send when the user asked you to, and tell them when it goes out. \`cancel_newsletter_send\` turns it back into a draft.`;
@@ -191,7 +192,9 @@ export function buildMcpServer(principal: McpPrincipal) {
         return {
           ...serializeWorkspace(r.workspace),
           categories: categories.map(serializeCategory),
-          canPublish: r.workspace.integrationsCanPublish,
+          canPublish: r.workspace.integrationsPublishMode !== "review",
+          publishMode: r.workspace.integrationsPublishMode,
+          publishDelayHours: r.workspace.integrationsPublishDelayHours,
           newsletter: await newsletterSummary(r.ctx, r.workspace),
         };
       }),
@@ -363,7 +366,7 @@ export function buildMcpServer(principal: McpPrincipal) {
     {
       title: "Publish post",
       description:
-        "Publishes a post (at its planned publication date if one is set, otherwise now). Use schedule_post for a specific future date. If integrations may not publish in this workspace, the post goes to the review queue instead (`status: in_review`, with `adminUrl` and `pendingReviewCount`).",
+        "Publishes a post (at its planned publication date if one is set, otherwise now). Use schedule_post for a specific future date. Depending on the workspace (get_workspace → publishMode), it may instead be scheduled at least publishDelayHours ahead while the team is notified (`status: scheduled`), or go to the review queue (`status: in_review`, with `adminUrl` and `pendingReviewCount`).",
       inputSchema: z.object({
         workspace: workspaceArg,
         id: z.string(),
@@ -379,10 +382,9 @@ export function buildMcpServer(principal: McpPrincipal) {
     async ({ workspace, id, expectedVersion }) =>
       guarded(async () => {
         const r = await resolve(workspace);
-        return serializePostWithQueue(
-          r.workspace,
-          await publishPost(r.ctx, id, { expectedVersion }),
-        );
+        const post = await publishPost(r.ctx, id, { expectedVersion });
+        announceDelayedPost(r.ctx, r.workspace, post);
+        return serializePostWithQueue(r.workspace, post);
       }),
   );
 
@@ -403,10 +405,9 @@ export function buildMcpServer(principal: McpPrincipal) {
     async ({ workspace, id, publishAt, expectedVersion }) =>
       guarded(async () => {
         const r = await resolve(workspace);
-        return serializePostWithQueue(
-          r.workspace,
-          await schedulePost(r.ctx, id, publishAt, { expectedVersion }),
-        );
+        const post = await schedulePost(r.ctx, id, publishAt, { expectedVersion });
+        announceDelayedPost(r.ctx, r.workspace, post);
+        return serializePostWithQueue(r.workspace, post);
       }),
   );
 

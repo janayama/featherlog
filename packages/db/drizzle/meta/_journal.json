@@ -78,6 +78,20 @@
       "when": 1796166055496,
       "tag": "0010_newsletter_scheduled_send_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796167359914,
+      "tag": "0011_integrations_publish_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796167360579,
+      "tag": "0012_drop_integrations_can_publish",
+      "breakpoints": true
     }
   ]
 }

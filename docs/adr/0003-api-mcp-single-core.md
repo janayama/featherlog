@@ -11,7 +11,7 @@ Featherlog has three ways to change data: the dashboard, a REST API for scripts 
 
 - All business logic lives in **`packages/core`**, as plain async functions that take a `Ctx`: `{ db, workspaceId, actor, via }`.
   - `actor` is a user (with role, and optional OAuth scopes) or an API key (with scopes). `permissionsOf(actor)` resolves what it may do: role permissions for people, scopes for keys, and *role ∩ scopes* for OAuth or MCP sessions.
-  - `via` is `panel`, `api` or `mcp`. Core uses it for policy, for example `integrationsCanPublish` blocks publishing when `via !== "panel"`, and records it on posts (`createdVia`, `actorLabel`).
+  - `via` is `panel`, `api` or `mcp`. Core uses it for policy, for example `integrationsPublishMode` sends integrations' publishing to review, or holds it back, when `via !== "panel"`, and records it on posts (`createdVia`, `actorLabel`).
   - Every function checks its own permissions (`assertCan`) and versions (`expectedVersion`), and throws a typed `AppError`.
 - **Entry points are thin adapters.** They authenticate, build a `Ctx`, validate input shape, call core and map results and errors to their protocol: server actions → UI state, Hono → JSON and `problem+json` with ETags and idempotency, MCP → tool results with `isError`.
 - The **stdio MCP package** (`@featherlog/mcp`) is only a transport bridge to the remote `/mcp` endpoint. Tools are defined in one place, on the server.

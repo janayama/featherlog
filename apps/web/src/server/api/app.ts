@@ -77,6 +77,7 @@ import { sendMailSafe } from "@/lib/mailer";
 import { appUrl } from "@/lib/urls";
 import { queueNewsletterGeneration } from "../jobs";
 import { scheduleSendForIntegration } from "../newsletters/schedule";
+import { announceDelayedPost } from "../posts/delayed";
 import { memoryRateLimiter } from "./rate-limit";
 import {
   etagOf,
@@ -224,7 +225,14 @@ const WorkspaceOut = z
     noindex: z.boolean(),
     privateMode: z.boolean(),
     whitelabel: z.boolean(),
-    integrationsCanPublish: z.boolean(),
+    integrationsCanPublish: z
+      .boolean()
+      .openapi({ description: "Deprecated: `integrationsPublishMode` is `direct`" }),
+    integrationsPublishMode: z.enum(["review", "delayed", "direct"]).openapi({
+      description:
+        "What happens when an integration publishes: `review` (review queue), `delayed` (scheduled at least `integrationsPublishDelayHours` ahead, the team is emailed) or `direct`",
+    }),
+    integrationsPublishDelayHours: z.number(),
     integrationsCanSendNewsletters: z.boolean(),
   })
   .openapi("Workspace");
@@ -531,6 +539,7 @@ api.openapi(
     const body = c.req.valid("json");
     return idempotent(c, body, async () => {
       const post = await createPost(ctx(c), { ...body, publishedAt: toDate(body.publishedAt) });
+      announceDelayedPost(ctx(c), ws(c), post);
       return { status: 201, body: await serializePostWithQueue(ws(c), post) };
     });
   },
@@ -653,9 +662,9 @@ api.openapi(
 );
 
 const publishDescription =
-  "Requires `posts:publish`. Integrations can only publish when the workspace enables “Integrations can publish” (Settings → API).";
+  "Requires `posts:publish`. What integrations' publishing does depends on the workspace (Settings → API & MCP, `integrationsPublishMode`): `direct` publishes; `delayed` schedules the post at least `integrationsPublishDelayHours` ahead (`status: scheduled`) and emails the team, who can publish it now or take it back to draft.";
 const reviewNote =
-  " When integrations may not publish, a draft is sent to the review queue instead: the response has `status: in_review`, `adminUrl` (where a human approves it) and `pendingReviewCount`.";
+  " In `review` mode, a draft is sent to the review queue instead: the response has `status: in_review`, `adminUrl` (where a human approves it) and `pendingReviewCount`.";
 
 api.openapi(
   createRoute({
@@ -685,6 +694,7 @@ api.openapi(
         at: body.at ?? null,
         expectedVersion: expectedVersionFrom(c.req.header("if-match")),
       });
+      announceDelayedPost(ctx(c), ws(c), post);
       c.header("ETag", etagOf(post));
       return { status: 200, body: await serializePostWithQueue(ws(c), post) };
     });
@@ -717,6 +727,7 @@ api.openapi(
       const post = await schedulePost(ctx(c), c.req.valid("param").id, body.publishAt, {
         expectedVersion: expectedVersionFrom(c.req.header("if-match")),
       });
+      announceDelayedPost(ctx(c), ws(c), post);
       c.header("ETag", etagOf(post));
       return { status: 200, body: await serializePostWithQueue(ws(c), post) };
     });

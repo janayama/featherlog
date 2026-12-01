@@ -260,8 +260,31 @@
     "title": "API & MCP",
     "description": "Let your scripts, CI and AI agents read and publish updates.",
     "publishing": {
-      "title": "Integrations can publish",
-      "description": "When off (recommended), the API and MCP create and edit drafts, and when they publish the post goes to the review queue (Posts → Pending review) for a person to approve. When on, keys with the publish scope and authorized MCP apps can publish, schedule and edit live posts."
+      "title": "When an integration publishes a post",
+      "modes": {
+        "review": {
+          "label": "Review first",
+          "description": "The post waits in the review queue (Posts → Pending review) until a person approves it."
+        },
+        "delayed": {
+          "label": "Publish after a delay",
+          "description": "The post is scheduled to go live after the time below, and the team gets an email to publish it now or take it back to draft. Integrations can edit it until it goes live, not after."
+        },
+        "direct": {
+          "label": "Publish right away",
+          "description": "Keys with the publish permission and authorized MCP apps publish, schedule and edit live posts."
+        }
+      },
+      "delay": "Delay before going live (hours)",
+      "delayHint": "Between 1 and 168. Integrations can ask for a later date, never an earlier one.",
+      "noticeTo": "Who gets the email",
+      "noticeMembers": "Everyone in the workspace",
+      "noticeAdmins": "Owners and admins",
+      "noticeEmails": "These email addresses",
+      "emails": "Email addresses",
+      "emailsHint": "One per line, up to 20.",
+      "save": "Save",
+      "saved": "Saved"
     },
     "sending": {
       "title": "Integrations can send newsletters",

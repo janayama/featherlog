@@ -74,10 +74,18 @@ export async function updateScheduledSendSettingsAction(
   });
 }
 
-export async function setIntegrationsCanPublishAction(ws: string, value: boolean) {
+export async function updatePublishingAction(
+  ws: string,
+  input: {
+    integrationsPublishMode: "review" | "delayed" | "direct";
+    integrationsPublishDelayHours: number;
+    integrationsPublishNoticeTo: "members" | "admins" | "emails";
+    integrationsPublishNoticeEmails: string[];
+  },
+) {
   const { ctx, workspace } = await getWorkspaceContext(ws);
   return runAction(async () => {
-    await updateWorkspace(ctx, { integrationsCanPublish: value });
+    await updateWorkspace(ctx, input);
     revalidatePath(`/app/${workspace.slug}/settings/api`);
   });
 }

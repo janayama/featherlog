@@ -96,6 +96,18 @@
       "approve": "Approve and publish",
       "approveSchedule": "Approve and schedule",
       "returnToDraft": "Return to draft"
+    },
+    "scheduled": {
+      "title": "Scheduled for {date}",
+      "by": "by {actor}. It goes live on its own unless you stop it.",
+      "publishNow": "Publish now",
+      "publishNowTitle": "Publish this post now?",
+      "publishNowDescription": "It goes live right away on the changelog and in the widget.",
+      "publishNowDone": "Published",
+      "toDraft": "Back to draft",
+      "toDraftTitle": "Take this post back to draft?",
+      "toDraftDescription": "It won't go live. You can edit it and publish it whenever you want.",
+      "toDraftDone": "Back to draft"
     }
   },
   "sentToReview": "Sent to review {date}"

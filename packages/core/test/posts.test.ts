@@ -266,6 +266,51 @@ describe("permissions", () => {
     ).resolves.toBeTruthy();
   });
 
+  it("delayed mode: integrations schedule posts at least the delay ahead and can't touch live ones", async () => {
+    const f = await workspaceFixture(t.db);
+    const key = f.ctx(
+      {
+        kind: "api_key",
+        apiKeyId: "k1",
+        label: "Claude",
+        scopes: ["posts:read", "posts:write", "posts:publish", "settings:write"],
+      },
+      "api",
+    );
+    await expect(updateWorkspace(key, { integrationsPublishMode: "direct" })).rejects.toMatchObject(
+      { code: "forbidden" },
+    );
+    await updateWorkspace(f.owner, {
+      integrationsPublishMode: "delayed",
+      integrationsPublishDelayHours: 4,
+    });
+    const hour = 3_600_000;
+    const before = Date.now();
+    const p = await createPost(key, { translations: { en: { title: "Soon" } }, publish: true });
+    expect(p.status).toBe("scheduled");
+    expect(p.publishedAt!.getTime()).toBeGreaterThanOrEqual(before + 4 * hour);
+    expect(p.publishedAt!.getTime()).toBeLessThan(before + 5 * hour);
+
+    // A later date is kept; an earlier one moves to the floor.
+    const later = new Date(Date.now() + 48 * hour);
+    expect((await schedulePost(key, p.id, later)).publishedAt).toEqual(later);
+    const moved = await updatePost(key, p.id, { publishedAt: new Date(Date.now() + hour) });
+    expect(moved.publishedAt!.getTime()).toBeGreaterThanOrEqual(Date.now() + 4 * hour - 1000);
+
+    // While scheduled, the integration can still edit it or take it back to draft.
+    await updatePost(key, p.id, { translations: { en: { title: "Soon, edited" } } });
+    expect((await unpublishPost(key, p.id)).status).toBe("draft");
+    const again = await publishPost(key, p.id);
+    expect(again.status).toBe("scheduled");
+
+    // "Publish now" from the dashboard; then it is live and off-limits to the integration.
+    expect((await publishPost(f.owner, p.id, { at: new Date() })).status).toBe("published");
+    await expect(
+      updatePost(key, p.id, { translations: { en: { title: "Live edit" } } }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(unpublishPost(key, p.id)).rejects.toMatchObject({ code: "forbidden" });
+  });
+
   it("integrations create drafts; their publish requests go to review unless the workspace allows it", async () => {
     const f = await workspaceFixture(t.db);
     const key = f.ctx(
@@ -288,9 +333,9 @@ describe("permissions", () => {
     });
     expect(viaCreate.status).toBe("in_review");
     expect(viaCreate.published).toBe(false);
-    await updateWorkspace(f.owner, { integrationsCanPublish: true });
+    await updateWorkspace(f.owner, { integrationsPublishMode: "direct" });
     expect((await publishPost(key, draft.id)).status).toBe("published");
-    await updateWorkspace(f.owner, { integrationsCanPublish: false });
+    await updateWorkspace(f.owner, { integrationsPublishMode: "review" });
     // Published posts are off-limits to integrations again
     await expect(
       updatePost(key, draft.id, { translations: { en: { title: "edit" } } }),
@@ -350,7 +395,7 @@ describe("permissions", () => {
 
   it("api keys without the publish scope cannot publish", async () => {
     const f = await workspaceFixture(t.db);
-    await updateWorkspace(f.owner, { integrationsCanPublish: true });
+    await updateWorkspace(f.owner, { integrationsPublishMode: "direct" });
     const key = f.ctx(
       { kind: "api_key", apiKeyId: "k2", label: "ro", scopes: ["posts:read", "posts:write"] },
       "api",

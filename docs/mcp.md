@@ -178,7 +178,7 @@ Then use the returned `url` in the post's Markdown, `![Demo](url)`, through `cre
 ## Safety model
 
 - **Drafts by default.** `create_post` always creates a draft. Publishing is a separate tool call.
-- **Publishing is opt-in per workspace.** While **Settings → API & MCP → Integrations can publish** is off (the default), agents can't unpublish, or edit or delete a live post, and when they publish or schedule, the post goes to the **review queue** (`status: "in_review"`). A person approves it from **Posts → Pending review** in the dashboard; the sidebar shows how many are waiting.
+- **Publishing depends on the workspace** (**Settings → API & MCP → When an integration publishes a post**; `get_workspace` returns `publishMode`). In **Review first** (the default), agents can't unpublish, or edit or delete a live post, and when they publish or schedule, the post goes to the **review queue** (`status: "in_review"`); a person approves it from **Posts → Pending review**. In **Publish after a delay**, the post is scheduled at least `publishDelayHours` ahead and the team gets an email to publish it now or take it back to draft; the agent can edit it until it goes live. In **Publish right away**, agents publish directly.
 - **Announcing reviews.** Publishing responses for posts in review include `adminUrl` (the post in the dashboard) and `pendingReviewCount`. An agent such as Cursor can post them to Slack ("New product update to review: … — 3 waiting") with its own Slack tools; `list_posts` with `status: "in_review"` lists the whole queue.
 - **Scopes and roles.** API keys only get the scopes you pick. OAuth sessions are limited to the intersection of the granted scopes and your role.
 - **No silent overwrites.** `expectedVersion` protects human edits. Every post records whether it was created in the panel, by the API or by MCP, and by which key or app.
@@ -198,5 +198,5 @@ Then use the returned `url` in the post's Markdown, `![Demo](url)`, through `cre
 
 - **401 or a sign-in loop:** make sure `APP_URL` matches the public URL exactly (scheme and host). OAuth tokens are bound to `<APP_URL>/mcp`.
 - **"Missing permission: posts:write":** the client didn't request or get Featherlog scopes, or your role doesn't allow the action. Reconnect and approve all permissions, or check the key's scopes.
-- **"Publishing from integrations is disabled":** this is the safety switch working as intended. Publish from the dashboard, or turn on *Integrations can publish*.
+- **"Publishing from integrations is disabled"** or **"can't change posts that are already live":** the workspace's publishing mode working as intended. Publish from the dashboard, or change *When an integration publishes a post*.
 - **"Specify a workspace":** your account has several workspaces. Mention the workspace slug in your prompt.

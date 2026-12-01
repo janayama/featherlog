@@ -16,9 +16,9 @@ import {
   createApiKeyAction,
   revokeApiKeyAction,
   revokeAppAction,
-  setIntegrationsCanPublishAction,
   setIntegrationsCanSendNewslettersAction,
   updateApiKeyAction,
+  updatePublishingAction,
   updateScheduledSendSettingsAction,
 } from "./actions";
 
@@ -32,6 +32,107 @@ type Key = {
   createdAt: string;
 };
 type App = { clientId: string; name: string; scopes: string[]; authorizedAt: string };
+
+type Publishing = {
+  mode: "review" | "delayed" | "direct";
+  delayHours: number;
+  noticeTo: "members" | "admins" | "emails";
+  noticeEmails: string[];
+};
+
+/** What happens when an integration publishes a post: review queue, delayed or direct. */
+function PublishingSettings({ workspace, initial }: { workspace: string; initial: Publishing }) {
+  const t = useTranslations("settings.api.publishing");
+  const { pending, run } = useActionRunner();
+  const [mode, setMode] = useState(initial.mode);
+  const [delay, setDelay] = useState(String(initial.delayHours));
+  const [to, setTo] = useState(initial.noticeTo);
+  const [emails, setEmails] = useState(initial.noticeEmails.join("\n"));
+  return (
+    <form
+      className="grid gap-4 border-b border-border pb-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(
+          () =>
+            updatePublishingAction(workspace, {
+              integrationsPublishMode: mode,
+              integrationsPublishDelayHours: Number(delay),
+              integrationsPublishNoticeTo: to,
+              integrationsPublishNoticeEmails: emails
+                .split(/[\s,;]+/)
+                .map((x) => x.trim())
+                .filter(Boolean),
+            }),
+          { success: t("saved") },
+        );
+      }}
+    >
+      <fieldset className="grid gap-2">
+        <legend className="mb-1 text-sm font-medium">{t("title")}</legend>
+        {(["review", "delayed", "direct"] as const).map((m) => (
+          <label key={m} className="flex items-start gap-2 text-sm">
+            <input
+              type="radio"
+              name="publish-mode"
+              className="mt-1"
+              checked={mode === m}
+              onChange={() => setMode(m)}
+            />
+            <span>
+              <span className="font-medium">{t(`modes.${m}.label`)}</span>
+              <span className="block text-fg-muted">{t(`modes.${m}.description`)}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {mode === "delayed" ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t("delay")} htmlFor="publish-delay" hint={t("delayHint")}>
+              <Input
+                id="publish-delay"
+                type="number"
+                min={1}
+                max={168}
+                required
+                value={delay}
+                onChange={(e) => setDelay(e.target.value)}
+              />
+            </Field>
+            <Field label={t("noticeTo")} htmlFor="publish-notice-to">
+              <Select
+                id="publish-notice-to"
+                value={to}
+                onChange={(e) => setTo(e.target.value as Publishing["noticeTo"])}
+              >
+                <option value="members">{t("noticeMembers")}</option>
+                <option value="admins">{t("noticeAdmins")}</option>
+                <option value="emails">{t("noticeEmails")}</option>
+              </Select>
+            </Field>
+          </div>
+          {to === "emails" ? (
+            <Field label={t("emails")} htmlFor="publish-notice-emails" hint={t("emailsHint")}>
+              <Textarea
+                id="publish-notice-emails"
+                rows={3}
+                value={emails}
+                placeholder="team@example.com"
+                onChange={(e) => setEmails(e.target.value)}
+              />
+            </Field>
+          ) : null}
+        </>
+      ) : null}
+      <div>
+        <Button type="submit" size="sm" variant="secondary" loading={pending}>
+          {t("save")}
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 type ScheduledSend = {
   delayHours: number;
@@ -119,7 +220,7 @@ const DEFAULT_SCOPES: Scope[] = ["posts:read", "posts:write", "assets:write"];
 
 export function ApiSettings(props: {
   workspace: string;
-  integrationsCanPublish: boolean;
+  publishing: Publishing;
   integrationsCanSendNewsletters: boolean;
   scheduledSend: ScheduledSend;
   appUrl: string;
@@ -129,7 +230,6 @@ export function ApiSettings(props: {
   const t = useTranslations("settings.api");
   const format = useFormatter();
   const { pending, run } = useActionRunner();
-  const [canPublish, setCanPublish] = useState(props.integrationsCanPublish);
   const [canSend, setCanSend] = useState(props.integrationsCanSendNewsletters);
   const [open, setOpen] = useState(false);
   /** The key being edited; null while creating a new one. */
@@ -145,20 +245,7 @@ export function ApiSettings(props: {
     <div className="grid grid-cols-1 gap-6">
       <Card>
         <CardBody>
-          <SwitchRow
-            id="integrations-can-publish"
-            label={t("publishing.title")}
-            description={t("publishing.description")}
-            checked={canPublish}
-            disabled={pending}
-            onCheckedChange={(v) => {
-              setCanPublish(v);
-              run(() => setIntegrationsCanPublishAction(props.workspace, v), {
-                success: t("publishing.title"),
-                onError: () => setCanPublish(!v),
-              });
-            }}
-          />
+          <PublishingSettings workspace={props.workspace} initial={props.publishing} />
           <SwitchRow
             id="integrations-can-send-newsletters"
             label={t("sending.title")}

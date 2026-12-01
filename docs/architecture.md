@@ -59,7 +59,7 @@ Featherlog is a TypeScript monorepo (pnpm workspaces) with one deployable app, `
 | --- | --- |
 | `user`, `session`, `account`, `verification` | Better Auth. `user` adds `displayName`, `jobTitle`, `uiLocale`. |
 | `jwks`, `oauth_client`, `oauth_consent`, `oauth_access_token`, `oauth_refresh_token`, … | OAuth 2.1 authorization server for MCP clients. |
-| `workspaces` | One changelog: `slug`, `publicId` (widget account id), branding, `defaultLocale`, `locales[]`, `missingTranslation` (`fallback`/`hide`), `privateMode`, `noindex`, `whitelabel`, `integrationsCanPublish`, `integrationsCanSendNewsletters`, `customDomain` (reserved). |
+| `workspaces` | One changelog: `slug`, `publicId` (widget account id), branding, `defaultLocale`, `locales[]`, `missingTranslation` (`fallback`/`hide`), `privateMode`, `noindex`, `whitelabel`, `integrationsPublishMode` (`review`/`delayed`/`direct`) with its delay and notice settings, `integrationsCanSendNewsletters`, `customDomain` (reserved). |
 | `memberships`, `invitations` | Roles `owner`/`admin`/`editor`. Invitations are stored as token hashes and expire after 14 days. |
 | `slug_redirects` | Previous slugs → workspace. |
 | `posts` | `publicId`, `published` + `publishedAt` (status is derived: draft / scheduled / published), `authorId`, `createdVia` (`panel`/`api`/`mcp`), `actorLabel`, `version`, soft delete. |

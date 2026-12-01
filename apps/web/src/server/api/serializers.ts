@@ -89,7 +89,9 @@ export function serializeWorkspace(ws: Workspace) {
     noindex: ws.noindex,
     privateMode: ws.privateMode,
     whitelabel: ws.whitelabel,
-    integrationsCanPublish: ws.integrationsCanPublish,
+    integrationsCanPublish: ws.integrationsPublishMode === "direct",
+    integrationsPublishMode: ws.integrationsPublishMode as "review" | "delayed" | "direct",
+    integrationsPublishDelayHours: ws.integrationsPublishDelayHours,
     integrationsCanSendNewsletters: ws.integrationsCanSendNewsletters,
   };
 }
