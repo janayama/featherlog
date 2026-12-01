@@ -24,10 +24,13 @@ export async function generateMetadata() {
 
 export default async function NewsletterPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ ws: string; id: string }>;
+  searchParams: Promise<{ action?: string }>;
 }) {
   const { ws, id } = await params;
+  const { action } = await searchParams;
   const { ctx, workspace } = await getNewsletterContext(ws);
   const nl = await getNewsletter(ctx, id).catch((e) => {
     if (isAppError(e) && e.code === "not_found") notFound();
@@ -76,8 +79,13 @@ export default async function NewsletterPage({
           recipients: nl.recipients,
           sentCount: nl.sentCount,
           failedCount: nl.failedCount,
+          scheduledFor: nl.scheduledFor
+            ? format.dateTime(nl.scheduledFor, { dateStyle: "medium", timeStyle: "short" })
+            : null,
+          scheduledBy: nl.scheduledLabel,
           translations: nl.translations,
         }}
+        action={action === "send" || action === "cancel" ? action : null}
         locales={workspace.locales.map((code) => ({
           code,
           name: localeInfo(code)?.nativeName ?? code,

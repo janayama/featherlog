@@ -1,6 +1,6 @@
 "use client";
 import { SCOPES, type Scope } from "@featherlog/core/client";
-import { Bot, ExternalLink, KeyRound, Plus } from "lucide-react";
+import { Bot, ExternalLink, KeyRound, Pencil, Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/settings/confirm-dialog";
@@ -10,13 +10,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, Input, Select } from "@/components/ui/input";
+import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { SwitchRow } from "@/components/ui/switch";
 import {
   createApiKeyAction,
   revokeApiKeyAction,
   revokeAppAction,
   setIntegrationsCanPublishAction,
+  setIntegrationsCanSendNewslettersAction,
+  updateApiKeyAction,
+  updateScheduledSendSettingsAction,
 } from "./actions";
 
 type Key = {
@@ -30,11 +33,95 @@ type Key = {
 };
 type App = { clientId: string; name: string; scopes: string[]; authorizedAt: string };
 
+type ScheduledSend = {
+  delayHours: number;
+  noticeTo: "members" | "admins" | "emails";
+  noticeEmails: string[];
+};
+
+/** How long integration-scheduled sends wait, and who gets the copy to send now or cancel. */
+function ScheduledSendSettings({
+  workspace,
+  initial,
+}: {
+  workspace: string;
+  initial: ScheduledSend;
+}) {
+  const t = useTranslations("settings.api.sending");
+  const { pending, run } = useActionRunner();
+  const [delay, setDelay] = useState(String(initial.delayHours));
+  const [to, setTo] = useState(initial.noticeTo);
+  const [emails, setEmails] = useState(initial.noticeEmails.join("\n"));
+  return (
+    <form
+      className="grid gap-4 border-t border-border pt-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(
+          () =>
+            updateScheduledSendSettingsAction(workspace, {
+              scheduledSendDelayHours: Number(delay),
+              scheduledNoticeTo: to,
+              scheduledNoticeEmails: emails
+                .split(/[\s,;]+/)
+                .map((x) => x.trim())
+                .filter(Boolean),
+            }),
+          { success: t("saved") },
+        );
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t("delay")} htmlFor="send-delay" hint={t("delayHint")}>
+          <Input
+            id="send-delay"
+            type="number"
+            min={1}
+            max={168}
+            required
+            value={delay}
+            onChange={(e) => setDelay(e.target.value)}
+          />
+        </Field>
+        <Field label={t("noticeTo")} htmlFor="notice-to">
+          <Select
+            id="notice-to"
+            value={to}
+            onChange={(e) => setTo(e.target.value as ScheduledSend["noticeTo"])}
+          >
+            <option value="members">{t("noticeMembers")}</option>
+            <option value="admins">{t("noticeAdmins")}</option>
+            <option value="emails">{t("noticeEmails")}</option>
+          </Select>
+        </Field>
+      </div>
+      {to === "emails" ? (
+        <Field label={t("emails")} htmlFor="notice-emails" hint={t("emailsHint")}>
+          <Textarea
+            id="notice-emails"
+            rows={3}
+            value={emails}
+            placeholder="team@example.com"
+            onChange={(e) => setEmails(e.target.value)}
+          />
+        </Field>
+      ) : null}
+      <div>
+        <Button type="submit" size="sm" variant="secondary" loading={pending}>
+          {t("save")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 const DEFAULT_SCOPES: Scope[] = ["posts:read", "posts:write", "assets:write"];
 
 export function ApiSettings(props: {
   workspace: string;
   integrationsCanPublish: boolean;
+  integrationsCanSendNewsletters: boolean;
+  scheduledSend: ScheduledSend;
   appUrl: string;
   keys: Key[];
   apps: App[];
@@ -43,7 +130,10 @@ export function ApiSettings(props: {
   const format = useFormatter();
   const { pending, run } = useActionRunner();
   const [canPublish, setCanPublish] = useState(props.integrationsCanPublish);
+  const [canSend, setCanSend] = useState(props.integrationsCanSendNewsletters);
   const [open, setOpen] = useState(false);
+  /** The key being edited; null while creating a new one. */
+  const [editing, setEditing] = useState<Key | null>(null);
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<Scope[]>(DEFAULT_SCOPES);
   const [expires, setExpires] = useState("");
@@ -69,6 +159,23 @@ export function ApiSettings(props: {
               });
             }}
           />
+          <SwitchRow
+            id="integrations-can-send-newsletters"
+            label={t("sending.title")}
+            description={t("sending.description")}
+            checked={canSend}
+            disabled={pending}
+            onCheckedChange={(v) => {
+              setCanSend(v);
+              run(() => setIntegrationsCanSendNewslettersAction(props.workspace, v), {
+                success: t("sending.title"),
+                onError: () => setCanSend(!v),
+              });
+            }}
+          />
+          {canSend ? (
+            <ScheduledSendSettings workspace={props.workspace} initial={props.scheduledSend} />
+          ) : null}
         </CardBody>
       </Card>
 
@@ -77,7 +184,15 @@ export function ApiSettings(props: {
           title={t("keys.title")}
           description={t("keys.description")}
           actions={
-            <Button size="sm" onClick={() => setOpen(true)}>
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditing(null);
+                setName("");
+                setScopes(DEFAULT_SCOPES);
+                setOpen(true);
+              }}
+            >
               <Plus /> {t("keys.create")}
             </Button>
           }
@@ -109,6 +224,18 @@ export function ApiSettings(props: {
                     {k.expiresAt ? ` · ${t("keys.expires")} ${date(k.expiresAt)}` : ""}
                   </p>
                 </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setEditing(k);
+                    setName(k.name);
+                    setScopes(k.scopes);
+                    setOpen(true);
+                  }}
+                >
+                  <Pencil /> {t("keys.edit")}
+                </Button>
                 <ConfirmDialog
                   trigger={
                     <Button variant="ghost" size="sm" className="text-danger">
@@ -221,6 +348,7 @@ export function ApiSettings(props: {
           if (!v) {
             setOpen(false);
             setSecret(null);
+            setEditing(null);
           }
         }}
       >
@@ -239,11 +367,24 @@ export function ApiSettings(props: {
             </div>
           </DialogContent>
         ) : (
-          <DialogContent title={t("keys.create")}>
+          <DialogContent
+            title={editing ? t("keys.editTitle") : t("keys.create")}
+            description={editing ? t("keys.editDescription") : undefined}
+          >
             <form
               className="grid gap-4"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (editing) {
+                  run(() => updateApiKeyAction(props.workspace, editing.id, { name, scopes }), {
+                    success: t("keys.saved"),
+                    onSuccess: () => {
+                      setOpen(false);
+                      setEditing(null);
+                    },
+                  });
+                  return;
+                }
                 run(
                   () =>
                     createApiKeyAction(props.workspace, {
@@ -296,23 +437,25 @@ export function ApiSettings(props: {
                   </label>
                 ))}
               </fieldset>
-              <Field label={t("keys.expires")} htmlFor="key-expires">
-                <Select
-                  id="key-expires"
-                  value={expires}
-                  onChange={(e) => setExpires(e.target.value)}
-                >
-                  <option value="">{t("keys.never")}</option>
-                  {[30, 90, 365].map((d) => (
-                    <option key={d} value={d}>
-                      {t("keys.days", { count: d })}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              {editing ? null : (
+                <Field label={t("keys.expires")} htmlFor="key-expires">
+                  <Select
+                    id="key-expires"
+                    value={expires}
+                    onChange={(e) => setExpires(e.target.value)}
+                  >
+                    <option value="">{t("keys.never")}</option>
+                    {[30, 90, 365].map((d) => (
+                      <option key={d} value={d}>
+                        {t("keys.days", { count: d })}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
               <div className="flex justify-end">
                 <Button type="submit" loading={pending} disabled={!name || scopes.length === 0}>
-                  {t("keys.create")}
+                  {editing ? t("keys.save") : t("keys.create")}
                 </Button>
               </div>
             </form>

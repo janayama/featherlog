@@ -1,4 +1,4 @@
-import { listApiKeys, listAuthorizedApps } from "@featherlog/core";
+import { getNewsletterSettings, listApiKeys, listAuthorizedApps } from "@featherlog/core";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/panel/page-header";
 import { db } from "@/lib/db";
@@ -15,9 +15,10 @@ export default async function ApiSettingsPage({ params }: { params: Promise<{ ws
   const { ws } = await params;
   const { ctx, workspace, session } = await getSettingsContext(ws);
   const t = await getTranslations("settings.api");
-  const [keys, apps] = await Promise.all([
+  const [keys, apps, nlSettings] = await Promise.all([
     listApiKeys(ctx),
     listAuthorizedApps(db, session.user.id),
+    getNewsletterSettings(db, workspace.id),
   ]);
   return (
     <>
@@ -25,6 +26,12 @@ export default async function ApiSettingsPage({ params }: { params: Promise<{ ws
       <ApiSettings
         workspace={workspace.slug}
         integrationsCanPublish={workspace.integrationsCanPublish}
+        integrationsCanSendNewsletters={workspace.integrationsCanSendNewsletters}
+        scheduledSend={{
+          delayHours: nlSettings.scheduledSendDelayHours,
+          noticeTo: nlSettings.scheduledNoticeTo as "members" | "admins" | "emails",
+          noticeEmails: nlSettings.scheduledNoticeEmails,
+        }}
         appUrl={env.APP_URL}
         keys={keys.map((k) => ({
           ...k,

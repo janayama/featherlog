@@ -57,6 +57,7 @@ export const UpdateWorkspaceInput = z
     locales: z.array(localeSchema).min(1).max(15),
     missingTranslation: z.enum(["fallback", "hide"]),
     integrationsCanPublish: z.boolean(),
+    integrationsCanSendNewsletters: z.boolean(),
   })
   .partial();
 
@@ -185,6 +186,8 @@ export async function getMembershipRole(
 export async function updateWorkspace(ctx: Ctx, rawInput: z.input<typeof UpdateWorkspaceInput>) {
   assertCan(ctx, "settings:write");
   const input = UpdateWorkspaceInput.parse(rawInput);
+  if (input.integrationsCanSendNewsletters !== undefined && ctx.via !== "panel")
+    throw new AppError("forbidden", "Only the dashboard can change who may send newsletters");
   const current = await getWorkspace(ctx.db, ctx.workspaceId);
 
   if (input.locales || input.defaultLocale) {

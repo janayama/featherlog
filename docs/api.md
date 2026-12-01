@@ -33,7 +33,7 @@ A key belongs to **one workspace** and acts on behalf of the workspace, not a pe
 | `subscribers:read` | List and read email subscribers. |
 | `subscribers:write` | Create, update, unsubscribe and delete email subscribers. |
 | `newsletters:read` | List newsletters and the posts waiting for the next one. |
-| `newsletters:write` | Create and edit newsletter drafts. Sending is only possible from the dashboard. |
+| `newsletters:write` | Create and edit newsletter drafts, and schedule or cancel sends when the workspace allows integrations to send newsletters. |
 
 Reading the workspace, locales, categories, widget settings and members only needs a valid key (except upload-only keys, see above). A missing scope returns `403`.
 
@@ -158,6 +158,8 @@ The API allows any origin, but **never put an API key in browser code**. For pub
 | GET | `/newsletters/{newsletterId}` | `newsletters:read` | Get a newsletter with its text per language. |
 | POST | `/newsletters` | `newsletters:write` | Create a draft from the pending posts (or `postIds`). Without `translations`, the server writes it (status `generating`). |
 | PUT | `/newsletters/{newsletterId}/translations/{locale}` | `newsletters:write` | Create or replace one language of a draft. Supports `If-Match`. |
+| POST | `/newsletters/{newsletterId}/schedule` | `newsletters:write` | Schedule a draft to go out after `delayHours` (default and minimum: the workspace's wait, 24 hours unless changed; at most 168). Needs **Integrations can send newsletters**; the team gets a copy to send it now or cancel it. |
+| POST | `/newsletters/{newsletterId}/unschedule` | `newsletters:write` | Cancel a scheduled send; the newsletter is a draft again. |
 
 The interactive reference at `/api/docs` has the full request and response schemas.
 

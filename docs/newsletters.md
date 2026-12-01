@@ -12,7 +12,19 @@ Featherlog can email your users the product updates published since the last ema
 4. **Review.** Edit the subject, preview text and Markdown body per language, preview the email, take posts out (they go in the next email) or rewrite the draft. **Send test to me** sends one version to your own address.
 5. **Send.** Only a person in the dashboard can send. The recipient list is frozen when you click **Send**, and each person gets their language, or the workspace default. Sending is throttled (`NEWSLETTER_RATE_PER_MINUTE`) and resumes after a restart without emailing anyone twice.
 
-Integrations can prepare drafts through the REST API (`POST /newsletters`) and MCP (`create_newsletter_draft`), but never send them.
+Integrations can prepare drafts through the REST API (`POST /newsletters`) and MCP (`create_newsletter_draft`).
+
+### Sending from an integration (e.g. Claude)
+
+Off by default. With **Settings → API & MCP → Integrations can send newsletters** on, an API key with `newsletters:write` or an authorized MCP app can schedule a draft (`POST /newsletters/{id}/schedule`, MCP `send_newsletter`):
+
+- It waits at least **Wait before sending** (24 hours by default, 1 to 168) before going out; the integration can ask for longer (`delayHours`), never shorter. Meanwhile it is **Scheduled** and can't be edited.
+- The team gets a copy by email with **Send now** and **Cancel** buttons that open the newsletter in the dashboard. **Who gets the copy**: everyone in the workspace (default), owners and admins, or a list of up to 20 addresses. Members get it in their dashboard language.
+- In the dashboard, **Send now** sends it right away and **Cancel send** turns it back into a draft. Integrations can cancel too (`POST /newsletters/{id}/unschedule`, MCP `cancel_newsletter_send`).
+- A worker starts it when its time comes, so scheduling needs `WORKER_MODE` `inline` or `separate`.
+- Only the dashboard can change these settings; an API key with `settings:write` can't.
+
+Through MCP, `get_workspace` returns `newsletter` (`pendingPosts`, `lastSentAt`, `scheduled`, `canSend`, `minDelayHours`), so an agent that publishes posts can suggest the next newsletter when enough have piled up.
 
 ## Requirements
 

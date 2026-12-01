@@ -1,6 +1,16 @@
 "use client";
 import type { NewsletterStatus } from "@featherlog/core/client";
-import { Eye, Loader2, RefreshCw, Save, Send, Sparkles, Trash2, X } from "lucide-react";
+import {
+  CalendarClock,
+  Eye,
+  Loader2,
+  RefreshCw,
+  Save,
+  Send,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -13,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
+  cancelScheduledNewsletterAction,
   deleteNewsletterAction,
   previewNewsletterAction,
   regenerateNewsletterAction,
@@ -34,8 +45,13 @@ type Props = {
     recipients: number;
     sentCount: number;
     failedCount: number;
+    /** Already formatted for display. */
+    scheduledFor: string | null;
+    scheduledBy: string | null;
     translations: Record<string, Tr>;
   };
+  /** `?action=send|cancel` from the email sent when an integration scheduled it. */
+  action: "send" | "cancel" | null;
   locales: { code: string; name: string }[];
   defaultLocale: string;
   posts: {
@@ -113,7 +129,72 @@ export function NewsletterView(props: Props) {
       </div>
     );
 
+  if (nl.status === "scheduled") return <ScheduledView {...props} />;
+
   return <DraftEditor {...props} />;
+}
+
+function ScheduledView(props: Props) {
+  const { wsSlug, newsletter: nl } = props;
+  const t = useTranslations("newsletters");
+  const router = useRouter();
+  return (
+    <div className="grid gap-6">
+      <div className="grid gap-3 rounded-xl border border-border bg-surface p-5 text-sm">
+        <p className="flex items-center gap-2 font-medium">
+          <CalendarClock className="size-4 text-brand" />
+          {t("scheduledFor", { date: nl.scheduledFor ?? "", who: nl.scheduledBy ?? "?" })}
+        </p>
+        <p className="text-fg-muted">{t("scheduledBody", { count: props.subscriberCount })}</p>
+        <div className="flex flex-wrap gap-2">
+          <ConfirmDialog
+            tone="primary"
+            defaultOpen={props.action === "send"}
+            trigger={
+              <Button type="button" disabled={!props.emailEnabled}>
+                <Send /> {t("sendNow")}
+              </Button>
+            }
+            title={t("sendTitle")}
+            description={t("sendDescription", { count: props.subscriberCount })}
+            confirmLabel={t("sendConfirm")}
+            onConfirm={async () => {
+              const r = await sendNewsletterAction(wsSlug, nl.id);
+              if (!r.ok) {
+                toast.error(r.error);
+                return false;
+              }
+              router.replace(`/app/${wsSlug}/newsletters/${nl.id}`);
+              router.refresh();
+            }}
+          />
+          <ConfirmDialog
+            defaultOpen={props.action === "cancel"}
+            trigger={
+              <Button type="button" variant="secondary">
+                <X /> {t("cancelSend")}
+              </Button>
+            }
+            title={t("cancelSendTitle")}
+            description={t("cancelSendDescription")}
+            confirmLabel={t("cancelSend")}
+            onConfirm={async () => {
+              const r = await cancelScheduledNewsletterAction(wsSlug, nl.id);
+              if (!r.ok) {
+                toast.error(r.error);
+                return false;
+              }
+              toast.success(t("cancelledSend"));
+              router.replace(`/app/${wsSlug}/newsletters/${nl.id}`);
+              router.refresh();
+            }}
+          />
+        </div>
+      </div>
+      <ReadOnlyPreview {...props} />
+      <PostList {...props} editable={false} />
+    </div>
+  );
 }
 
 function LocaleTabs({

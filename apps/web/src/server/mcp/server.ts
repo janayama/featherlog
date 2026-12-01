@@ -2,6 +2,8 @@ import {
   type Actor,
   AppError,
   type Ctx,
+  can,
+  cancelScheduledNewsletter,
   countPendingReview,
   createCategory,
   createNewsletter,
@@ -9,6 +11,7 @@ import {
   deletePost,
   getMembershipRole,
   getNewsletter,
+  getNewsletterSettings,
   getPost,
   getWidgetSettings,
   getWorkspace,
@@ -44,6 +47,7 @@ import {
 } from "../api/serializers";
 import { fetchPublicUrl } from "../api/ssrf";
 import { queueNewsletterGeneration } from "../jobs";
+import { scheduleSendForIntegration } from "../newsletters/schedule";
 
 /** Who is calling the MCP endpoint. */
 export type McpPrincipal =
@@ -56,7 +60,8 @@ const INSTRUCTIONS = `Featherlog is a changelog: you write product updates ("pos
 - Write content in Markdown. Label a post with categories by adding a paragraph with the category name in brackets, e.g. \`[New]\` or \`[Fix] [Improvement]\` (names in that translation's language). Read the \`featherlog://guide/markdown\` resource for all syntax (video embeds, image sizing).
 - New posts are drafts. Publishing (\`publish_post\`/\`schedule_post\`) may be disabled for integrations by the workspace. Then the post goes to the **review queue** instead (\`status: "in_review"\`): a human approves it from the dashboard. The response includes \`adminUrl\` (link to review it) and \`pendingReviewCount\` (posts waiting in total) — share both when you tell the team (e.g. in Slack) that there is a new update to review. You can also send a draft to review explicitly with \`request_review\`, and list the queue with \`list_posts\` and \`status: "in_review"\`.
 - Prefer updating an existing draft over creating duplicates. Pass \`expectedVersion\` from the last read to avoid overwriting human edits.
-- Newsletters are product-update emails made from the posts published since the previous one (\`list_pending_newsletter_posts\`). \`create_newsletter_draft\` prepares one (the server can write it, or you pass the text per language); a person always reviews and sends it from the dashboard, at the returned \`adminUrl\`. You can't send newsletters.`;
+- Newsletters are product-update emails made from the posts published since the previous one (\`list_pending_newsletter_posts\`). \`get_workspace\` returns \`newsletter\`: how many posts are pending, when the last one went out and whether you may send. After publishing posts, if several are pending or the last newsletter is about a month old, suggest preparing the next one. \`create_newsletter_draft\` prepares it (write the text yourself per language, or let the server write it).
+- To send it: when \`newsletter.canSend\` is true, \`send_newsletter\` schedules it (at least \`newsletter.minDelayHours\` later, 24 unless the workspace changed it) and emails the team a copy to send it right away or cancel it. Otherwise a person sends it from the dashboard at the returned \`adminUrl\`. Only send when the user asked you to, and tell them when it goes out. \`cancel_newsletter_send\` turns it back into a draft.`;
 
 function ok(data: unknown) {
   return {
@@ -187,6 +192,7 @@ export function buildMcpServer(principal: McpPrincipal) {
           ...serializeWorkspace(r.workspace),
           categories: categories.map(serializeCategory),
           canPublish: r.workspace.integrationsCanPublish,
+          newsletter: await newsletterSummary(r.ctx, r.workspace),
         };
       }),
   );
@@ -873,5 +879,65 @@ export function buildMcpServer(principal: McpPrincipal) {
       }),
   );
 
+  server.registerTool(
+    "send_newsletter",
+    {
+      title: "Schedule a newsletter to be sent",
+      description:
+        "Schedules a draft newsletter to go out to every subscriber after delayHours (by default and at least the workspace's minimum, get_workspace → newsletter.minDelayHours; 24 unless changed). The team gets a copy by email with links to send it right away or cancel it. Needs the workspace setting that lets integrations send newsletters (get_workspace → newsletter.canSend). Only call it when the user asked you to send.",
+      inputSchema: z.object({
+        workspace: workspaceArg,
+        id: z.string(),
+        delayHours: z.number().min(1).max(168).optional(),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async ({ workspace, id, delayHours }) =>
+      guarded(async () => {
+        const r = await resolve(workspace);
+        const out = await scheduleSendForIntegration(r.ctx, id, delayHours);
+        return {
+          ...serializeNewsletter(r.workspace, out.newsletter),
+          scheduledRecipients: out.recipients,
+        };
+      }),
+  );
+
+  server.registerTool(
+    "cancel_newsletter_send",
+    {
+      title: "Cancel a scheduled newsletter",
+      description: "Turns a scheduled newsletter back into a draft, so it is not sent.",
+      inputSchema: z.object({ workspace: workspaceArg, id: z.string() }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async ({ workspace, id }) =>
+      guarded(async () => {
+        const r = await resolve(workspace);
+        return serializeNewsletter(r.workspace, await cancelScheduledNewsletter(r.ctx, id));
+      }),
+  );
+
   return server;
+}
+
+/** What an agent needs to decide whether to propose the next newsletter. */
+async function newsletterSummary(ctx: Ctx, ws: Workspace) {
+  const canRead = can(ctx.actor, "newsletters:read");
+  if (!canRead) return null;
+  const [pending, recent, settings] = await Promise.all([
+    listCandidatePosts(ctx),
+    listNewsletters(ctx, { limit: 20 }),
+    getNewsletterSettings(ctx.db, ctx.workspaceId),
+  ]);
+  const lastSent = recent.find((n) => n.sentAt);
+  return {
+    pendingPosts: pending.length,
+    lastSentAt: lastSent?.sentAt?.toISOString() ?? null,
+    scheduled: recent
+      .filter((n) => n.status === "scheduled")
+      .map((n) => ({ id: n.id, scheduledFor: n.scheduledFor?.toISOString() ?? null })),
+    canSend: ws.integrationsCanSendNewsletters && can(ctx.actor, "newsletters:write"),
+    minDelayHours: settings.scheduledSendDelayHours,
+  };
 }

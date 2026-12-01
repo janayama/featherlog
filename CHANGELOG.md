@@ -6,6 +6,9 @@ All notable changes to Featherlog are documented here. The format follows [Keep 
 
 ### Added
 
+- Integrations can send newsletters, if the workspace allows it (**Settings → API & MCP**, off by default): `send_newsletter` (MCP) and `POST /newsletters/{id}/schedule` schedule a draft (24 hours ahead by default, configurable), and the team (everyone, owners and admins, or a list of addresses) gets a copy by email with **Send now** and **Cancel** buttons. `get_workspace` (MCP) reports pending posts and the last send, so Claude can suggest the next newsletter.
+- API keys can be edited: change a key's name and permissions without replacing it.
+
 - Newsletters send WebP/AVIF images (logo and post screenshots) as a PNG or JPEG copy (`/uploads/…?format=email`), so Outlook shows them and Gmail no longer paints transparent logos black. In the "Also new" list, a title's emoji stays outside the link.
 
 - Newsletter drafts show each featured post's first image, linked to the post, and Claude writes shorter, easier-to-skim text that keeps the posts' emojis.

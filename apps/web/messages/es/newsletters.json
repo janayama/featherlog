@@ -15,6 +15,7 @@
   "status": {
     "generating": "Redactando…",
     "draft": "Borrador",
+    "scheduled": "Programada",
     "sending": "Enviando",
     "sent": "Enviada",
     "failed": "Error"
@@ -82,5 +83,12 @@
   "emailReaders": "{count, plural, =0 {Nadie ha abierto todavía una entrada desde este email.} one {# persona abrió una entrada desde este email.} other {# personas abrieron una entrada desde este email.}}",
   "reads": "{count, plural, one {# lectura} other {# lecturas}}",
   "readsDetail": "{widget} en la aplicación · {email} desde el email",
-  "skippedReaders": "{count, plural, one {Se omite # suscriptor que ya lo ha leído todo.} other {Se omiten # suscriptores que ya lo han leído todo.}}"
+  "skippedReaders": "{count, plural, one {Se omite # suscriptor que ya lo ha leído todo.} other {Se omiten # suscriptores que ya lo han leído todo.}}",
+  "scheduledFor": "Programada para el {date} por {who}",
+  "scheduledBody": "Se enviará a {count, plural, one {# suscriptor} other {# suscriptores}}. El equipo ha recibido una copia por email. Cancélala para hacer cambios.",
+  "sendNow": "Enviar ya",
+  "cancelSend": "Cancelar envío",
+  "cancelSendTitle": "¿Cancelar este envío?",
+  "cancelSendDescription": "La newsletter vuelve a ser un borrador. Podrás editarla y enviarla cuando quieras.",
+  "cancelledSend": "Envío cancelado. Vuelve a ser un borrador."
 }

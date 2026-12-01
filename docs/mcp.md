@@ -141,8 +141,10 @@ It requires Node.js 20 or newer. Set `FEATHERLOG_DEBUG=1` to log protocol errors
 | `list_pending_newsletter_posts` | Published posts that the next newsletter would include. |
 | `list_newsletters` | Newsletters with their status, subjects and delivery counts. |
 | `get_newsletter` | A newsletter with its subject, preview text and Markdown body per language. |
-| `create_newsletter_draft` | Prepares the next newsletter. Without `translations`, the server writes it. A person sends it from the dashboard (`adminUrl`). |
+| `create_newsletter_draft` | Prepares the next newsletter. Without `translations`, the server writes it. A person sends it from the dashboard (`adminUrl`), or `send_newsletter` schedules it. |
 | `set_newsletter_translation` | Creates or replaces one language of a draft newsletter. |
+| `send_newsletter` | Schedules a draft to go out after the workspace's wait (24 hours by default, `newsletter.minDelayHours`) or longer (`delayHours`); the team gets a copy with links to send it now or cancel it. Needs **Integrations can send newsletters** (`get_workspace` → `newsletter.canSend`). |
+| `cancel_newsletter_send` | Turns a scheduled newsletter back into a draft. |
 
 Write tools accept `expectedVersion`, the `version` from the last read. If someone edited the post in the meantime, the call fails instead of overwriting their changes.
 

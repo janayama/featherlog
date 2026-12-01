@@ -18,6 +18,7 @@ export function ConfirmDialog({
   confirmText,
   confirmTextLabel,
   tone = "danger",
+  defaultOpen = false,
   onConfirm,
   children,
 }: {
@@ -28,13 +29,15 @@ export function ConfirmDialog({
   confirmText?: string;
   confirmTextLabel?: React.ReactNode;
   tone?: "danger" | "primary";
+  /** Opens on mount, e.g. when a link in an email asks for this action. */
+  defaultOpen?: boolean;
   // biome-ignore lint/suspicious/noConfusingVoidType: allows plain `async () => {}` callbacks
   onConfirm: () => Promise<boolean | void> | boolean | void;
   children?: React.ReactNode;
 }) {
   const t = useTranslations("common");
   const inputId = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [typed, setTyped] = useState("");
   const [pending, start] = useTransition();
   const matches = !confirmText || typed.trim() === confirmText;

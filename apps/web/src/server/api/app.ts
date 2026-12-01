@@ -3,6 +3,7 @@ import {
   AppError,
   CreateCategoryInput,
   type Ctx,
+  cancelScheduledNewsletter,
   canUpload,
   createCategory,
   createNewsletter,
@@ -33,6 +34,8 @@ import {
   removeSubscriber,
   requestReview,
   rerenderWorkspacePosts,
+  SCHEDULED_SEND_MAX_HOURS,
+  SCHEDULED_SEND_MIN_HOURS,
   SCOPES,
   SUBSCRIBER_STATUSES,
   type Subscriber,
@@ -73,6 +76,7 @@ import { logger } from "@/lib/logger";
 import { sendMailSafe } from "@/lib/mailer";
 import { appUrl } from "@/lib/urls";
 import { queueNewsletterGeneration } from "../jobs";
+import { scheduleSendForIntegration } from "../newsletters/schedule";
 import { memoryRateLimiter } from "./rate-limit";
 import {
   etagOf,
@@ -221,6 +225,7 @@ const WorkspaceOut = z
     privateMode: z.boolean(),
     whitelabel: z.boolean(),
     integrationsCanPublish: z.boolean(),
+    integrationsCanSendNewsletters: z.boolean(),
   })
   .openapi("Workspace");
 
@@ -1407,7 +1412,7 @@ api.openapi(
 const NewsletterOut = z
   .object({
     id: z.string(),
-    status: z.enum(["generating", "draft", "sending", "sent", "failed"]),
+    status: z.enum(["generating", "draft", "scheduled", "sending", "sent", "failed"]),
     generator: z.string(),
     error: z.string().nullable(),
     periodFrom: z.string().nullable(),
@@ -1419,6 +1424,11 @@ const NewsletterOut = z
     sentCount: z.number(),
     failedCount: z.number(),
     sentAt: z.string().nullable(),
+    scheduledFor: z
+      .string()
+      .nullable()
+      .openapi({ description: "When a `scheduled` newsletter goes out" }),
+    scheduledBy: z.string().nullable().openapi({ description: "Who scheduled it" }),
     createdAt: z.string(),
     updatedAt: z.string(),
     translations: z.record(
@@ -1492,7 +1502,7 @@ api.openapi(
     tags: ["Newsletters"],
     summary: "Create a newsletter draft",
     description:
-      "Requires `newsletters:write`. Takes the posts published since the last newsletter (or `postIds`). Without `translations`, the server writes the draft (with Claude when configured) and the newsletter is `generating` until it's ready. Newsletters are always sent by a person from the dashboard (`adminUrl`).",
+      "Requires `newsletters:write`. Takes the posts published since the last newsletter (or `postIds`). Without `translations`, the server writes the draft (with Claude when configured) and the newsletter is `generating` until it's ready. A person sends it from the dashboard (`adminUrl`), or, if the workspace allows it, schedule it with `POST /newsletters/{newsletterId}/schedule`.",
     request: {
       headers: IdemHeader,
       body: {
@@ -1545,6 +1555,62 @@ api.openapi(
     const nl = await setNewsletterTranslation(ctx(c), newsletterId, locale, c.req.valid("json"), {
       expectedVersion: expectedVersionFrom(c.req.header("if-match")),
     });
+    return c.json(serializeNewsletter(ws(c), nl), 200);
+  },
+);
+
+api.openapi(
+  createRoute({
+    method: "post",
+    path: "/newsletters/{newsletterId}/schedule",
+    tags: ["Newsletters"],
+    summary: "Schedule a draft to be sent",
+    description: `Requires \`newsletters:write\` and the workspace setting "Integrations can send newsletters" (\`integrationsCanSendNewsletters\`). The newsletter goes out after \`delayHours\`: by default the workspace's minimum (Settings → API & MCP, 24 hours unless changed), never less, at most ${SCHEDULED_SEND_MAX_HOURS}. The team gets a copy by email with links to send it now or cancel it.`,
+    request: {
+      params: NewsletterIdParam,
+      body: {
+        required: false,
+        content: {
+          "application/json": {
+            schema: z.object({
+              delayHours: z
+                .number()
+                .min(SCHEDULED_SEND_MIN_HOURS)
+                .max(SCHEDULED_SEND_MAX_HOURS)
+                .optional(),
+            }),
+          },
+        },
+      },
+    },
+    responses: {
+      200: json(NewsletterOut.extend({ scheduledRecipients: z.number() })),
+      ...errorResponses,
+    },
+  }),
+  async (c) => {
+    const { newsletterId } = c.req.valid("param");
+    const body = (await c.req.json().catch(() => ({}))) as { delayHours?: number };
+    const r = await scheduleSendForIntegration(ctx(c), newsletterId, body?.delayHours);
+    return c.json(
+      { ...serializeNewsletter(ws(c), r.newsletter), scheduledRecipients: r.recipients },
+      200,
+    );
+  },
+);
+
+api.openapi(
+  createRoute({
+    method: "post",
+    path: "/newsletters/{newsletterId}/unschedule",
+    tags: ["Newsletters"],
+    summary: "Cancel a scheduled send",
+    description: "Requires `newsletters:write`. The newsletter goes back to being a draft.",
+    request: { params: NewsletterIdParam },
+    responses: { 200: json(NewsletterOut), ...errorResponses },
+  }),
+  async (c) => {
+    const nl = await cancelScheduledNewsletter(ctx(c), c.req.valid("param").newsletterId);
     return c.json(serializeNewsletter(ws(c), nl), 200);
   },
 );
