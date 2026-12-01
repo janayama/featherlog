@@ -85,7 +85,7 @@
   "readsDetail": "{widget} in the app · {email} from email",
   "skippedReaders": "{count, plural, one {# subscriber who already read everything is skipped.} other {# subscribers who already read everything are skipped.}}",
   "scheduledFor": "Scheduled for {date} by {who}",
-  "scheduledBody": "It goes out to {count, plural, one {# subscriber} other {# subscribers}}. Everyone in the workspace got a copy by email. Cancel it to make changes.",
+  "scheduledBody": "It goes out to {count, plural, one {# subscriber} other {# subscribers}}. The team got a copy by email. Cancel it to make changes.",
   "sendNow": "Send now",
   "cancelSend": "Cancel send",
   "cancelSendTitle": "Cancel this send?",

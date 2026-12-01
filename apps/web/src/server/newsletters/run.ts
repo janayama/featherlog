@@ -8,11 +8,11 @@ import {
   getWorkspace,
   hydratePosts,
   listCategories,
-  listMembers,
   newsletterLocaleFor,
   pendingDeliveries,
   recordDelivery,
   SCOPES,
+  scheduledNoticeRecipients,
 } from "@featherlog/core";
 import { posts as postsTable } from "@featherlog/db";
 import { inArray } from "drizzle-orm";
@@ -253,9 +253,10 @@ const escHtml = (s: string) =>
   );
 
 /**
- * Emails every member of the workspace a copy of a newsletter an integration scheduled, with a
- * banner and links to send it now or cancel it in the dashboard. Each member gets the edition in
- * their dashboard language when the newsletter has it.
+ * Emails the team (every member, owners and admins, or a list of addresses: the workspace's
+ * `scheduledNoticeTo`) a copy of a newsletter an integration scheduled, with a banner and links
+ * to send it now or cancel it in the dashboard. Members get the edition in their dashboard
+ * language when the newsletter has it.
  */
 export async function notifyScheduledNewsletter(
   workspaceId: string,
@@ -269,7 +270,7 @@ export async function notifyScheduledNewsletter(
   const locales = Object.keys(nl.translations);
   const url = adminNewsletterUrl(ws, nl);
   const renders = new Map<string, (u: string) => RenderedEdition>();
-  for (const m of await listMembers(db, workspaceId)) {
+  for (const m of await scheduledNoticeRecipients(db, workspaceId)) {
     const ui = (m.uiLocale ?? ws.defaultLocale).startsWith("es") ? "es" : "en";
     const s = SCHEDULED_NOTICE[ui];
     const locale = newsletterLocaleFor(m.uiLocale, locales, ws.defaultLocale);
@@ -318,7 +319,7 @@ ${button(s.sendNow, `${url}?action=send`, true)}${button(s.cancel, `${url}?actio
         ),
       );
     } catch (err) {
-      logger.error({ err, newsletterId, to: m.userId }, "scheduled newsletter notice failed");
+      logger.error({ err, newsletterId }, "scheduled newsletter notice failed");
     }
   }
 }

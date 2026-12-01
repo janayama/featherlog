@@ -1565,7 +1565,7 @@ api.openapi(
     path: "/newsletters/{newsletterId}/schedule",
     tags: ["Newsletters"],
     summary: "Schedule a draft to be sent",
-    description: `Requires \`newsletters:write\` and the workspace setting "Integrations can send newsletters" (\`integrationsCanSendNewsletters\`). The newsletter goes out after \`delayHours\` (${SCHEDULED_SEND_MIN_HOURS} to ${SCHEDULED_SEND_MAX_HOURS}, default ${SCHEDULED_SEND_MIN_HOURS}). Every member of the workspace gets a copy by email with links to send it now or cancel it.`,
+    description: `Requires \`newsletters:write\` and the workspace setting "Integrations can send newsletters" (\`integrationsCanSendNewsletters\`). The newsletter goes out after \`delayHours\`: by default the workspace's minimum (Settings → API & MCP, 24 hours unless changed), never less, at most ${SCHEDULED_SEND_MAX_HOURS}. The team gets a copy by email with links to send it now or cancel it.`,
     request: {
       params: NewsletterIdParam,
       body: {

@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Field, Input, Select } from "@/components/ui/input";
+import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { SwitchRow } from "@/components/ui/switch";
 import {
   createApiKeyAction,
@@ -19,6 +19,7 @@ import {
   setIntegrationsCanPublishAction,
   setIntegrationsCanSendNewslettersAction,
   updateApiKeyAction,
+  updateScheduledSendSettingsAction,
 } from "./actions";
 
 type Key = {
@@ -32,12 +33,95 @@ type Key = {
 };
 type App = { clientId: string; name: string; scopes: string[]; authorizedAt: string };
 
+type ScheduledSend = {
+  delayHours: number;
+  noticeTo: "members" | "admins" | "emails";
+  noticeEmails: string[];
+};
+
+/** How long integration-scheduled sends wait, and who gets the copy to send now or cancel. */
+function ScheduledSendSettings({
+  workspace,
+  initial,
+}: {
+  workspace: string;
+  initial: ScheduledSend;
+}) {
+  const t = useTranslations("settings.api.sending");
+  const { pending, run } = useActionRunner();
+  const [delay, setDelay] = useState(String(initial.delayHours));
+  const [to, setTo] = useState(initial.noticeTo);
+  const [emails, setEmails] = useState(initial.noticeEmails.join("\n"));
+  return (
+    <form
+      className="grid gap-4 border-t border-border pt-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(
+          () =>
+            updateScheduledSendSettingsAction(workspace, {
+              scheduledSendDelayHours: Number(delay),
+              scheduledNoticeTo: to,
+              scheduledNoticeEmails: emails
+                .split(/[\s,;]+/)
+                .map((x) => x.trim())
+                .filter(Boolean),
+            }),
+          { success: t("saved") },
+        );
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t("delay")} htmlFor="send-delay" hint={t("delayHint")}>
+          <Input
+            id="send-delay"
+            type="number"
+            min={1}
+            max={168}
+            required
+            value={delay}
+            onChange={(e) => setDelay(e.target.value)}
+          />
+        </Field>
+        <Field label={t("noticeTo")} htmlFor="notice-to">
+          <Select
+            id="notice-to"
+            value={to}
+            onChange={(e) => setTo(e.target.value as ScheduledSend["noticeTo"])}
+          >
+            <option value="members">{t("noticeMembers")}</option>
+            <option value="admins">{t("noticeAdmins")}</option>
+            <option value="emails">{t("noticeEmails")}</option>
+          </Select>
+        </Field>
+      </div>
+      {to === "emails" ? (
+        <Field label={t("emails")} htmlFor="notice-emails" hint={t("emailsHint")}>
+          <Textarea
+            id="notice-emails"
+            rows={3}
+            value={emails}
+            placeholder="team@example.com"
+            onChange={(e) => setEmails(e.target.value)}
+          />
+        </Field>
+      ) : null}
+      <div>
+        <Button type="submit" size="sm" variant="secondary" loading={pending}>
+          {t("save")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 const DEFAULT_SCOPES: Scope[] = ["posts:read", "posts:write", "assets:write"];
 
 export function ApiSettings(props: {
   workspace: string;
   integrationsCanPublish: boolean;
   integrationsCanSendNewsletters: boolean;
+  scheduledSend: ScheduledSend;
   appUrl: string;
   keys: Key[];
   apps: App[];
@@ -89,6 +173,9 @@ export function ApiSettings(props: {
               });
             }}
           />
+          {canSend ? (
+            <ScheduledSendSettings workspace={props.workspace} initial={props.scheduledSend} />
+          ) : null}
         </CardBody>
       </Card>
 

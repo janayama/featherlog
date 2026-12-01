@@ -18,6 +18,7 @@ import {
   pendingDeliveries,
   recordDelivery,
   removeNewsletterPosts,
+  scheduledNoticeRecipients,
   scheduleNewsletterSend,
   setNewsletterTranslation,
   startScheduledNewsletter,
@@ -248,6 +249,46 @@ describe("newsletters", () => {
     await scheduleNewsletterSend(api, nl.id, { delayHours: 48 });
     expect(await startSendingNewsletter(f.owner, nl.id)).toEqual({ recipients: 1 });
     expect((await getNewsletter(f.owner, nl.id)).status).toBe("sending");
+  });
+
+  it("uses the workspace's scheduled-send delay and notice recipients", async () => {
+    const f = await fixture();
+    await f.post("A");
+    const api = f.api();
+    await upsertSubscriber(api, { email: "a@x.com" });
+    await updateWorkspace(f.owner, { integrationsCanSendNewsletters: true });
+    const nl = await createNewsletter(api, {
+      translations: { en: { subject: "News", preheader: "", contentMd: "Hi" } },
+    });
+
+    await expect(
+      updateNewsletterSettings(
+        f.ctx({ kind: "api_key", apiKeyId: "k3", scopes: ["settings:write"], label: "x" }, "api"),
+        { scheduledSendDelayHours: 1 },
+      ),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await updateNewsletterSettings(f.owner, { scheduledSendDelayHours: 2 });
+    await expect(scheduleNewsletterSend(api, nl.id, { delayHours: 1 })).rejects.toMatchObject({
+      code: "validation",
+    });
+    const before = Date.now();
+    const r = await scheduleNewsletterSend(api, nl.id);
+    const ms = r.newsletter.scheduledFor!.getTime() - before;
+    expect(ms).toBeGreaterThanOrEqual(2 * 3_600_000);
+    expect(ms).toBeLessThan(3 * 3_600_000);
+
+    expect((await scheduledNoticeRecipients(t.db, f.ws.id)).length).toBeGreaterThan(0);
+    await expect(
+      updateNewsletterSettings(f.owner, { scheduledNoticeTo: "emails" }),
+    ).rejects.toMatchObject({ code: "validation" });
+    await updateNewsletterSettings(f.owner, {
+      scheduledNoticeTo: "emails",
+      scheduledNoticeEmails: ["Team@X.com", "team@x.com", "ceo@x.com"],
+    });
+    expect(await scheduledNoticeRecipients(t.db, f.ws.id)).toEqual([
+      { email: "team@x.com", uiLocale: null },
+      { email: "ceo@x.com", uiLocale: null },
+    ]);
   });
 
   it("picks the subscriber's language, then the default, then any", () => {

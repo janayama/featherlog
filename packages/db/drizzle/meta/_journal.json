@@ -71,6 +71,13 @@
       "when": 1796164119211,
       "tag": "0009_newsletter_scheduled_send",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796166055496,
+      "tag": "0010_newsletter_scheduled_send_settings",
+      "breakpoints": true
     }
   ]
 }

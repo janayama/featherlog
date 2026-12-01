@@ -158,7 +158,7 @@ The API allows any origin, but **never put an API key in browser code**. For pub
 | GET | `/newsletters/{newsletterId}` | `newsletters:read` | Get a newsletter with its text per language. |
 | POST | `/newsletters` | `newsletters:write` | Create a draft from the pending posts (or `postIds`). Without `translations`, the server writes it (status `generating`). |
 | PUT | `/newsletters/{newsletterId}/translations/{locale}` | `newsletters:write` | Create or replace one language of a draft. Supports `If-Match`. |
-| POST | `/newsletters/{newsletterId}/schedule` | `newsletters:write` | Schedule a draft to go out after `delayHours` (24 to 168, default 24). Needs **Integrations can send newsletters**; every member gets a copy to send it now or cancel it. |
+| POST | `/newsletters/{newsletterId}/schedule` | `newsletters:write` | Schedule a draft to go out after `delayHours` (default and minimum: the workspace's wait, 24 hours unless changed; at most 168). Needs **Integrations can send newsletters**; the team gets a copy to send it now or cancel it. |
 | POST | `/newsletters/{newsletterId}/unschedule` | `newsletters:write` | Cancel a scheduled send; the newsletter is a draft again. |
 
 The interactive reference at `/api/docs` has the full request and response schemas.

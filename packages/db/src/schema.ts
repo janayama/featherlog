@@ -451,6 +451,15 @@ export const newsletterSettings = pgTable("newsletter_settings", {
   skipReaders: boolean("skip_readers").notNull().default(false),
   /** Posts published before this never go in an email (e.g. the last one sent with another tool). */
   postsSince: timestamp("posts_since", { withTimezone: true }),
+  /** Hours between an integration scheduling a send and the send, at least. */
+  scheduledSendDelayHours: integer("scheduled_send_delay_hours").notNull().default(24),
+  /** Who gets a copy when an integration schedules a send: `members` | `admins` | `emails`. */
+  scheduledNoticeTo: text("scheduled_notice_to").notNull().default("members"),
+  /** Addresses for `scheduledNoticeTo = emails`. */
+  scheduledNoticeEmails: text("scheduled_notice_emails")
+    .array()
+    .notNull()
+    .default(sql`ARRAY[]::text[]`),
   updatedAt: updatedAt(),
 });
 

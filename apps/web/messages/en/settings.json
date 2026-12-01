@@ -265,7 +265,17 @@
     },
     "sending": {
       "title": "Integrations can send newsletters",
-      "description": "When on, API keys with the newsletter permission and authorized MCP apps (such as Claude) can schedule a newsletter. It goes out 24 hours later at the earliest, and everyone in the workspace gets a copy by email with buttons to send it now or cancel it."
+      "description": "When on, API keys with the newsletter permission and authorized MCP apps (such as Claude) can schedule a newsletter. It waits the time below before going out, and the team gets a copy by email with buttons to send it now or cancel it.",
+      "delay": "Wait before sending (hours)",
+      "delayHint": "Between 1 and 168. Integrations can ask for longer, never shorter.",
+      "noticeTo": "Who gets the copy",
+      "noticeMembers": "Everyone in the workspace",
+      "noticeAdmins": "Owners and admins",
+      "noticeEmails": "These email addresses",
+      "emails": "Email addresses",
+      "emailsHint": "One per line, up to 20.",
+      "save": "Save",
+      "saved": "Saved"
     },
     "keys": {
       "title": "API keys",

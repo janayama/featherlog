@@ -265,7 +265,17 @@
     },
     "sending": {
       "title": "Las integraciones pueden enviar newsletters",
-      "description": "Si está activado, las API keys con permiso de newsletters y las apps MCP autorizadas (como Claude) pueden programar una newsletter. Sale como pronto 24 horas después y todo el equipo del espacio recibe una copia por email con botones para enviarla ya o cancelarla."
+      "description": "Si está activado, las API keys con permiso de newsletters y las apps MCP autorizadas (como Claude) pueden programar una newsletter. Espera el tiempo indicado abajo antes de enviarse y el equipo recibe una copia por email con botones para enviarla ya o cancelarla.",
+      "delay": "Espera antes de enviar (horas)",
+      "delayHint": "Entre 1 y 168. Las integraciones pueden pedir más, nunca menos.",
+      "noticeTo": "Quién recibe la copia",
+      "noticeMembers": "Todo el equipo del espacio",
+      "noticeAdmins": "Propietarios y administradores",
+      "noticeEmails": "Estas direcciones de email",
+      "emails": "Direcciones de email",
+      "emailsHint": "Una por línea, hasta 20.",
+      "save": "Guardar",
+      "saved": "Guardado"
     },
     "keys": {
       "title": "Claves de API",

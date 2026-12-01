@@ -5,6 +5,7 @@ import {
   revokeAuthorizedApp,
   type Scope,
   updateApiKey,
+  updateNewsletterSettings,
   updateWorkspace,
 } from "@featherlog/core";
 import { revalidatePath } from "next/cache";
@@ -54,6 +55,21 @@ export async function setIntegrationsCanSendNewslettersAction(ws: string, value:
   const { ctx, workspace } = await getWorkspaceContext(ws);
   return runAction(async () => {
     await updateWorkspace(ctx, { integrationsCanSendNewsletters: value });
+    revalidatePath(`/app/${workspace.slug}/settings/api`);
+  });
+}
+
+export async function updateScheduledSendSettingsAction(
+  ws: string,
+  input: {
+    scheduledSendDelayHours: number;
+    scheduledNoticeTo: "members" | "admins" | "emails";
+    scheduledNoticeEmails: string[];
+  },
+) {
+  const { ctx, workspace } = await getWorkspaceContext(ws);
+  return runAction(async () => {
+    await updateNewsletterSettings(ctx, input);
     revalidatePath(`/app/${workspace.slug}/settings/api`);
   });
 }

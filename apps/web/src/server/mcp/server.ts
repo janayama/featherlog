@@ -11,6 +11,7 @@ import {
   deletePost,
   getMembershipRole,
   getNewsletter,
+  getNewsletterSettings,
   getPost,
   getWidgetSettings,
   getWorkspace,
@@ -60,7 +61,7 @@ const INSTRUCTIONS = `Featherlog is a changelog: you write product updates ("pos
 - New posts are drafts. Publishing (\`publish_post\`/\`schedule_post\`) may be disabled for integrations by the workspace. Then the post goes to the **review queue** instead (\`status: "in_review"\`): a human approves it from the dashboard. The response includes \`adminUrl\` (link to review it) and \`pendingReviewCount\` (posts waiting in total) — share both when you tell the team (e.g. in Slack) that there is a new update to review. You can also send a draft to review explicitly with \`request_review\`, and list the queue with \`list_posts\` and \`status: "in_review"\`.
 - Prefer updating an existing draft over creating duplicates. Pass \`expectedVersion\` from the last read to avoid overwriting human edits.
 - Newsletters are product-update emails made from the posts published since the previous one (\`list_pending_newsletter_posts\`). \`get_workspace\` returns \`newsletter\`: how many posts are pending, when the last one went out and whether you may send. After publishing posts, if several are pending or the last newsletter is about a month old, suggest preparing the next one. \`create_newsletter_draft\` prepares it (write the text yourself per language, or let the server write it).
-- To send it: when \`newsletter.canSend\` is true, \`send_newsletter\` schedules it for at least 24 hours later and emails a copy to every member of the workspace, who can send it right away or cancel it. Otherwise a person sends it from the dashboard at the returned \`adminUrl\`. Only send when the user asked you to, and tell them when it goes out. \`cancel_newsletter_send\` turns it back into a draft.`;
+- To send it: when \`newsletter.canSend\` is true, \`send_newsletter\` schedules it (at least \`newsletter.minDelayHours\` later, 24 unless the workspace changed it) and emails the team a copy to send it right away or cancel it. Otherwise a person sends it from the dashboard at the returned \`adminUrl\`. Only send when the user asked you to, and tell them when it goes out. \`cancel_newsletter_send\` turns it back into a draft.`;
 
 function ok(data: unknown) {
   return {
@@ -883,11 +884,11 @@ export function buildMcpServer(principal: McpPrincipal) {
     {
       title: "Schedule a newsletter to be sent",
       description:
-        "Schedules a draft newsletter to go out to every subscriber after delayHours (24 by default, at least 24). Every member of the workspace gets a copy by email with links to send it right away or cancel it. Needs the workspace setting that lets integrations send newsletters (get_workspace → newsletter.canSend). Only call it when the user asked you to send.",
+        "Schedules a draft newsletter to go out to every subscriber after delayHours (by default and at least the workspace's minimum, get_workspace → newsletter.minDelayHours; 24 unless changed). The team gets a copy by email with links to send it right away or cancel it. Needs the workspace setting that lets integrations send newsletters (get_workspace → newsletter.canSend). Only call it when the user asked you to send.",
       inputSchema: z.object({
         workspace: workspaceArg,
         id: z.string(),
-        delayHours: z.number().min(24).max(168).optional(),
+        delayHours: z.number().min(1).max(168).optional(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
@@ -924,9 +925,10 @@ export function buildMcpServer(principal: McpPrincipal) {
 async function newsletterSummary(ctx: Ctx, ws: Workspace) {
   const canRead = can(ctx.actor, "newsletters:read");
   if (!canRead) return null;
-  const [pending, recent] = await Promise.all([
+  const [pending, recent, settings] = await Promise.all([
     listCandidatePosts(ctx),
     listNewsletters(ctx, { limit: 20 }),
+    getNewsletterSettings(ctx.db, ctx.workspaceId),
   ]);
   const lastSent = recent.find((n) => n.sentAt);
   return {
@@ -936,5 +938,6 @@ async function newsletterSummary(ctx: Ctx, ws: Workspace) {
       .filter((n) => n.status === "scheduled")
       .map((n) => ({ id: n.id, scheduledFor: n.scheduledFor?.toISOString() ?? null })),
     canSend: ws.integrationsCanSendNewsletters && can(ctx.actor, "newsletters:write"),
+    minDelayHours: settings.scheduledSendDelayHours,
   };
 }

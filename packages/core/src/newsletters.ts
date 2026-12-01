@@ -16,6 +16,7 @@ import { AppError, notFound } from "./errors";
 import { emit } from "./events";
 import { newId } from "./ids";
 import { isLocale } from "./locales";
+import { listMembers } from "./members";
 import { hydratePosts, type Post } from "./posts";
 import { getWorkspace } from "./workspaces";
 
@@ -76,8 +77,18 @@ export const UpdateNewsletterSettingsInput = z
       .literal("")
       .transform(() => null)
       .or(z.coerce.date().nullable()),
+    scheduledSendDelayHours: z.number().int().min(1).max(168),
+    scheduledNoticeTo: z.enum(["members", "admins", "emails"]),
+    scheduledNoticeEmails: z.array(z.email()).max(20),
   })
   .partial();
+
+/** Settings that guard sends scheduled by integrations: only the dashboard changes them. */
+const SCHEDULED_SEND_SETTINGS = [
+  "scheduledSendDelayHours",
+  "scheduledNoticeTo",
+  "scheduledNoticeEmails",
+] as const;
 
 function inTx<T>(ctx: Ctx, fn: (ctx: Ctx) => Promise<T>): Promise<T> {
   return ctx.db.transaction((tx) => fn({ ...ctx, db: tx }));
@@ -403,8 +414,8 @@ export function newsletterLocaleFor(
   return available[0]!;
 }
 
-/** Hours between an integration scheduling a send and the send itself, at least. */
-export const SCHEDULED_SEND_MIN_HOURS = 24;
+/** Bounds for the workspace's scheduled-send delay (`scheduledSendDelayHours`, 24 by default). */
+export const SCHEDULED_SEND_MIN_HOURS = 1;
 export const SCHEDULED_SEND_MAX_HOURS = 24 * 7;
 
 /** Checks a draft can go out: written, with posts and with someone to send it to. */
@@ -473,7 +484,8 @@ export async function startSendingNewsletter(ctx: Ctx, id: string) {
 }
 
 /**
- * Schedules a draft to go out after a review window (24 hours by default). Integrations can only
+ * Schedules a draft to go out after a review window (the workspace's `scheduledSendDelayHours`,
+ * 24 by default; longer if asked). Integrations can only
  * do this when the workspace allows it (`integrationsCanSendNewsletters`); the team gets a copy
  * and can send it right away or cancel it from the dashboard until then.
  */
@@ -489,15 +501,12 @@ export async function scheduleNewsletterSend(
       "forbidden",
       "This workspace doesn't let integrations send newsletters (Settings → API & MCP). A person can send it from the dashboard.",
     );
-  const hours = opts.delayHours ?? SCHEDULED_SEND_MIN_HOURS;
-  if (
-    !Number.isFinite(hours) ||
-    hours < SCHEDULED_SEND_MIN_HOURS ||
-    hours > SCHEDULED_SEND_MAX_HOURS
-  )
+  const { scheduledSendDelayHours: min } = await getNewsletterSettings(ctx.db, ctx.workspaceId);
+  const hours = opts.delayHours ?? min;
+  if (!Number.isFinite(hours) || hours < min || hours > SCHEDULED_SEND_MAX_HOURS)
     throw new AppError(
       "validation",
-      `delayHours must be between ${SCHEDULED_SEND_MIN_HOURS} and ${SCHEDULED_SEND_MAX_HOURS}`,
+      `delayHours must be between ${min} (this workspace's minimum) and ${SCHEDULED_SEND_MAX_HOURS}`,
     );
   return inTx(ctx, async (c) => {
     const row = await loadRow(c, id, true);
@@ -739,11 +748,41 @@ export async function updateNewsletterSettings(
 ) {
   assertCan(ctx, "settings:write");
   const input = UpdateNewsletterSettingsInput.parse(raw);
-  await getNewsletterSettings(ctx.db, ctx.workspaceId);
+  if (ctx.via !== "panel" && SCHEDULED_SEND_SETTINGS.some((k) => input[k] !== undefined))
+    throw new AppError("forbidden", "Only the dashboard can change scheduled-send settings");
+  const current = await getNewsletterSettings(ctx.db, ctx.workspaceId);
+  if (input.scheduledNoticeEmails)
+    input.scheduledNoticeEmails = [
+      ...new Set(input.scheduledNoticeEmails.map((e) => e.trim().toLowerCase())),
+    ];
+  if (
+    (input.scheduledNoticeTo ?? current.scheduledNoticeTo) === "emails" &&
+    (input.scheduledNoticeEmails ?? current.scheduledNoticeEmails).length === 0
+  )
+    throw new AppError("validation", "Add at least one email address", {
+      field: "scheduledNoticeEmails",
+    });
   const [row] = await ctx.db
     .update(newsletterSettings)
     .set({ ...input, updatedAt: new Date() })
     .where(eq(newsletterSettings.workspaceId, ctx.workspaceId))
     .returning();
   return row!;
+}
+
+/**
+ * Who gets a copy when an integration schedules a send: every member, owners and admins, or a
+ * list of addresses. `uiLocale` picks the language of the copy (null: the workspace default).
+ */
+export async function scheduledNoticeRecipients(
+  db: DbOrTx,
+  workspaceId: string,
+): Promise<{ email: string; uiLocale: string | null }[]> {
+  const settings = await getNewsletterSettings(db, workspaceId);
+  if (settings.scheduledNoticeTo === "emails")
+    return settings.scheduledNoticeEmails.map((email) => ({ email, uiLocale: null }));
+  const members = await listMembers(db, workspaceId);
+  return members
+    .filter((m) => settings.scheduledNoticeTo === "members" || m.role !== "editor")
+    .map((m) => ({ email: m.email, uiLocale: m.uiLocale }));
 }
