@@ -4,6 +4,7 @@ import {
   revokeApiKey,
   revokeAuthorizedApp,
   type Scope,
+  updateApiKey,
   updateWorkspace,
 } from "@featherlog/core";
 import { revalidatePath } from "next/cache";
@@ -33,6 +34,26 @@ export async function revokeApiKeyAction(ws: string, id: string) {
   const { ctx, workspace } = await getWorkspaceContext(ws);
   return runAction(async () => {
     await revokeApiKey(ctx, id);
+    revalidatePath(`/app/${workspace.slug}/settings/api`);
+  });
+}
+
+export async function updateApiKeyAction(
+  ws: string,
+  id: string,
+  input: { name: string; scopes: Scope[] },
+) {
+  const { ctx, workspace } = await getWorkspaceContext(ws);
+  return runAction(async () => {
+    await updateApiKey(ctx, id, input);
+    revalidatePath(`/app/${workspace.slug}/settings/api`);
+  });
+}
+
+export async function setIntegrationsCanSendNewslettersAction(ws: string, value: boolean) {
+  const { ctx, workspace } = await getWorkspaceContext(ws);
+  return runAction(async () => {
+    await updateWorkspace(ctx, { integrationsCanSendNewsletters: value });
     revalidatePath(`/app/${workspace.slug}/settings/api`);
   });
 }

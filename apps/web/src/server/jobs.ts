@@ -1,13 +1,20 @@
 import {
+  dueScheduledNewsletterIds,
   generatingNewsletterIds,
   purgeIdempotencyKeys,
   sendingNewsletterIds,
+  startScheduledNewsletter,
 } from "@featherlog/core";
 import { PgBoss } from "pg-boss";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
-import { generateNewsletter, sendNewsletterBatch } from "./newsletters/run";
+import {
+  generateNewsletter,
+  notifyScheduledNewsletter,
+  sendNewsletterBatch,
+  systemCtx,
+} from "./newsletters/run";
 
 const g = globalThis as unknown as { __featherlogBoss?: PgBoss; __featherlogBossClient?: PgBoss };
 
@@ -15,6 +22,7 @@ export const JOBS = {
   purgeIdempotency: "maintenance.purge-idempotency",
   newsletterGenerate: "newsletter.generate",
   newsletterSend: "newsletter.send",
+  newsletterScheduled: "newsletter.start-scheduled",
 } as const;
 
 type NewsletterJob = { workspaceId: string; newsletterId: string };
@@ -47,6 +55,17 @@ export async function startWorker() {
     const done = await sendNewsletterBatch(job.data.workspaceId, job.data.newsletterId);
     if (!done) await boss.send(JOBS.newsletterSend, job.data);
   });
+  await boss.work(JOBS.newsletterScheduled, async () => {
+    for (const n of await dueScheduledNewsletterIds(db)) {
+      try {
+        if (await startScheduledNewsletter(systemCtx(n.workspaceId), n.id))
+          await boss.send(JOBS.newsletterSend, { workspaceId: n.workspaceId, newsletterId: n.id });
+      } catch (err) {
+        logger.error({ err, newsletterId: n.id }, "scheduled newsletter could not start");
+      }
+    }
+  });
+  await boss.schedule(JOBS.newsletterScheduled, "* * * * *");
   g.__featherlogBoss = boss;
   // Resume work a restart interrupted.
   for (const n of await sendingNewsletterIds(db))
@@ -90,4 +109,18 @@ export function queueNewsletterSend(workspaceId: string, newsletterId: string) {
   return dispatch(JOBS.newsletterSend, { workspaceId, newsletterId }, async () => {
     while (!(await sendNewsletterBatch(workspaceId, newsletterId))) {}
   });
+}
+
+/** Scheduled sends need a worker to start them when their time comes. */
+export const canScheduleSends = () => env.WORKER_MODE !== "off";
+
+/** Emails the team a copy of a newsletter an integration just scheduled (best effort). */
+export function announceScheduledNewsletter(
+  workspaceId: string,
+  newsletterId: string,
+  recipients: number,
+) {
+  void notifyScheduledNewsletter(workspaceId, newsletterId, recipients).catch((err) =>
+    logger.error({ err, newsletterId }, "scheduled newsletter notice failed"),
+  );
 }

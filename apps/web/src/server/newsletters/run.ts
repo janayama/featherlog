@@ -8,6 +8,8 @@ import {
   getWorkspace,
   hydratePosts,
   listCategories,
+  listMembers,
+  newsletterLocaleFor,
   pendingDeliveries,
   recordDelivery,
   SCOPES,
@@ -24,6 +26,7 @@ import {
   unsubscribePageUrl,
   unsubscribeToken,
 } from "@/lib/unsubscribe-tokens";
+import { adminNewsletterUrl } from "../api/serializers";
 import { AiWriterError, aiDraft } from "./ai-writer";
 import { basicDraft, linkFor } from "./draft";
 import { newsletterMail, type RenderedEdition, renderEdition } from "./email";
@@ -215,4 +218,107 @@ export async function previewNewsletterHtml(
   const ws = await getWorkspace(db, workspaceId);
   const settings = await getNewsletterSettings(db, workspaceId);
   return (await renderEdition(ws, settings, locale, tr))("#unsubscribe");
+}
+
+const SCHEDULED_NOTICE = {
+  en: {
+    subject: "[Scheduled {when}] {subject}",
+    title: "{who} scheduled this newsletter",
+    body: "It goes out on {when} to {recipients}. Until then you can send it now, edit it (cancel first) or cancel it.",
+    sendNow: "Send now",
+    cancel: "Cancel",
+    review: "Review",
+    one: "1 subscriber",
+    other: "{count} subscribers",
+  },
+  es: {
+    subject: "[Programada {when}] {subject}",
+    title: "{who} ha programado esta newsletter",
+    body: "Se enviará el {when} a {recipients}. Hasta entonces puedes enviarla ya, editarla (cancelándola antes) o cancelarla.",
+    sendNow: "Enviar ya",
+    cancel: "Cancelar",
+    review: "Revisar",
+    one: "1 suscriptor",
+    other: "{count} suscriptores",
+  },
+} as const;
+
+const fillIn = (s: string, vars: Record<string, string>) =>
+  s.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
+
+const escHtml = (s: string) =>
+  s.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
+  );
+
+/**
+ * Emails every member of the workspace a copy of a newsletter an integration scheduled, with a
+ * banner and links to send it now or cancel it in the dashboard. Each member gets the edition in
+ * their dashboard language when the newsletter has it.
+ */
+export async function notifyScheduledNewsletter(
+  workspaceId: string,
+  newsletterId: string,
+  recipients: number,
+) {
+  const nl = await getNewsletter(systemCtx(workspaceId), newsletterId);
+  if (nl.status !== "scheduled" || !nl.scheduledFor) return;
+  const ws = await getWorkspace(db, workspaceId);
+  const settings = await getNewsletterSettings(db, workspaceId);
+  const locales = Object.keys(nl.translations);
+  const url = adminNewsletterUrl(ws, nl);
+  const renders = new Map<string, (u: string) => RenderedEdition>();
+  for (const m of await listMembers(db, workspaceId)) {
+    const ui = (m.uiLocale ?? ws.defaultLocale).startsWith("es") ? "es" : "en";
+    const s = SCHEDULED_NOTICE[ui];
+    const locale = newsletterLocaleFor(m.uiLocale, locales, ws.defaultLocale);
+    if (!renders.has(locale))
+      renders.set(locale, await renderEdition(ws, settings, locale, nl.translations[locale]!));
+    const edition = renders.get(locale)!(unsubscribePageUrl(ws.publicId, "test"));
+    const when = new Intl.DateTimeFormat(ui, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "UTC",
+      timeZoneName: "short",
+    }).format(nl.scheduledFor);
+    const vars = {
+      when,
+      who: nl.scheduledLabel ?? "An integration",
+      recipients: fillIn(recipients === 1 ? s.one : s.other, { count: String(recipients) }),
+      subject: edition.subject,
+    };
+    const button = (label: string, href: string, primary: boolean) =>
+      `<a href="${escHtml(href)}" style="display:inline-block;margin:4px 8px 4px 0;padding:9px 16px;border-radius:8px;font-weight:600;font-size:14px;text-decoration:none;${primary ? "background:#111827;color:#ffffff" : "background:#ffffff;color:#111827;border:1px solid #d1d5db"}">${escHtml(label)}</a>`;
+    const banner = `<div style="max-width:600px;margin:0 auto;padding:24px 16px 0"><div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:12px;padding:16px 20px;color:#111827;font-size:14px;line-height:1.5">
+<p style="margin:0 0 4px;font-weight:600">${escHtml(fillIn(s.title, vars))}</p>
+<p style="margin:0 0 10px">${escHtml(fillIn(s.body, vars))}</p>
+${button(s.sendNow, `${url}?action=send`, true)}${button(s.cancel, `${url}?action=cancel`, false)}${button(s.review, url, false)}
+</div></div>`;
+    const html = edition.html.replace(/(<body[^>]*>)/, `$1${banner}`);
+    const text = [
+      fillIn(s.title, vars),
+      fillIn(s.body, vars),
+      `${s.sendNow}: ${url}?action=send`,
+      `${s.cancel}: ${url}?action=cancel`,
+      "--",
+      edition.text,
+    ].join("\n\n");
+    try {
+      await mailer.send(
+        newsletterMail(
+          m.email,
+          { ...edition, subject: fillIn(s.subject, vars), html, text },
+          settings,
+          ws,
+          null,
+        ),
+      );
+    } catch (err) {
+      logger.error({ err, newsletterId, to: m.userId }, "scheduled newsletter notice failed");
+    }
+  }
 }

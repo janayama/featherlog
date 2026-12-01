@@ -22,6 +22,7 @@ export async function listMembers(db: DbOrTx, workspaceId: string) {
       email: user.email,
       image: user.image,
       jobTitle: user.jobTitle,
+      uiLocale: user.uiLocale,
       role: memberships.role,
       joinedAt: memberships.createdAt,
     })

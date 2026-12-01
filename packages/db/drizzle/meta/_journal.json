@@ -64,6 +64,13 @@
       "when": 1795649291485,
       "tag": "0008_newsletter_posts_since",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796164119211,
+      "tag": "0009_newsletter_scheduled_send",
+      "breakpoints": true
     }
   ]
 }

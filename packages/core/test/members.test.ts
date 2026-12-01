@@ -1,6 +1,12 @@
 import { memberships } from "@featherlog/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApiKey, listApiKeys, revokeApiKey, verifyApiKey } from "../src/apiKeys";
+import {
+  createApiKey,
+  listApiKeys,
+  revokeApiKey,
+  updateApiKey,
+  verifyApiKey,
+} from "../src/apiKeys";
 import { withIdempotency } from "../src/idempotency";
 import {
   acceptInvitation,
@@ -88,6 +94,26 @@ describe("api keys", () => {
     await revokeApiKey(f.owner, key.id);
     expect(await verifyApiKey(t.db, secret)).toBeNull();
     expect(await listApiKeys(f.owner)).toHaveLength(0);
+  });
+
+  it("edits a key's name and scopes, keeping its secret", async () => {
+    const f = await workspaceFixture(t.db);
+    const { key, secret } = await createApiKey(f.owner, { name: "Bot", scopes: ["posts:read"] });
+    const out = await updateApiKey(f.owner, key.id, {
+      name: "Claude",
+      scopes: ["posts:read", "newsletters:write", "posts:read"],
+    });
+    expect(out).toMatchObject({ name: "Claude", scopes: ["posts:read", "newsletters:write"] });
+    expect((await verifyApiKey(t.db, secret))?.actor).toMatchObject({
+      label: "Claude",
+      scopes: ["posts:read", "newsletters:write"],
+    });
+    await expect(updateApiKey(f.owner, key.id, { scopes: [] })).rejects.toThrow();
+    await expect(updateApiKey(f.owner, key.id, {})).rejects.toMatchObject({ code: "validation" });
+    await revokeApiKey(f.owner, key.id);
+    await expect(updateApiKey(f.owner, key.id, { name: "x" })).rejects.toMatchObject({
+      code: "not_found",
+    });
   });
 
   it("rejects expired keys", async () => {

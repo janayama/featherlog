@@ -6,6 +6,7 @@ export const STATUS_TONE: Record<
 > = {
   generating: "brand",
   draft: "neutral",
+  scheduled: "brand",
   sending: "warning",
   sent: "success",
   failed: "danger",

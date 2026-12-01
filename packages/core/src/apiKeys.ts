@@ -3,6 +3,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { type Actor, assertCan, type Ctx, SCOPES, type Scope } from "./auth";
 import { randomToken, sha256 } from "./crypto";
+import { AppError, notFound } from "./errors";
 import { newId } from "./ids";
 
 export const KEY_PREFIX = "fl_live_";
@@ -54,6 +55,33 @@ export async function listApiKeys(ctx: Ctx) {
     .where(and(eq(apiKeys.workspaceId, ctx.workspaceId), isNull(apiKeys.revokedAt)))
     .orderBy(desc(apiKeys.createdAt));
   return rows.map(publicKey);
+}
+
+export const UpdateApiKeyInput = z
+  .object({
+    name: z.string().trim().min(1).max(60),
+    scopes: z.array(z.enum(SCOPES)).min(1),
+  })
+  .partial();
+
+/** Renames a key or changes its scopes. The secret stays the same. */
+export async function updateApiKey(ctx: Ctx, id: string, raw: z.input<typeof UpdateApiKeyInput>) {
+  assertCan(ctx, "settings:write");
+  const input = UpdateApiKeyInput.parse(raw);
+  if (input.name === undefined && input.scopes === undefined)
+    throw new AppError("validation", "Nothing to change");
+  const [row] = await ctx.db
+    .update(apiKeys)
+    .set({
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.scopes !== undefined ? { scopes: [...new Set(input.scopes)] } : {}),
+    })
+    .where(
+      and(eq(apiKeys.id, id), eq(apiKeys.workspaceId, ctx.workspaceId), isNull(apiKeys.revokedAt)),
+    )
+    .returning();
+  if (!row) throw notFound("API key");
+  return publicKey(row);
 }
 
 export async function revokeApiKey(ctx: Ctx, id: string) {

@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Scope } from "../src/auth";
 import {
+  cancelScheduledNewsletter,
   completeNewsletterDraft,
   countRecipients,
   createNewsletter,
   deleteNewsletter,
+  dueScheduledNewsletterIds,
   failNewsletter,
   finishSendingIfDone,
   getNewsletter,
@@ -16,12 +18,15 @@ import {
   pendingDeliveries,
   recordDelivery,
   removeNewsletterPosts,
+  scheduleNewsletterSend,
   setNewsletterTranslation,
+  startScheduledNewsletter,
   startSendingNewsletter,
   updateNewsletterSettings,
 } from "../src/newsletters";
 import { createPost } from "../src/posts";
 import { unsubscribeById, upsertSubscriber } from "../src/subscribers";
+import { updateWorkspace } from "../src/workspaces";
 import { createUser, setup, workspaceFixture } from "./helpers";
 
 let t: Awaited<ReturnType<typeof setup>>;
@@ -192,6 +197,57 @@ describe("newsletters", () => {
     expect(sent).toMatchObject({ status: "sent", recipients: 2, sentCount: 1, failedCount: 1 });
     expect(sent.sentAt).toBeInstanceOf(Date);
     expect((await listNewsletters(f.owner)).map((n) => n.id)).toEqual([nl.id]);
+  });
+
+  it("lets integrations schedule a send only when allowed, with a 24h window", async () => {
+    const f = await fixture();
+    await f.post("A");
+    const api = f.api();
+    await upsertSubscriber(api, { email: "a@x.com" });
+    const nl = await createNewsletter(api, {
+      translations: { en: { subject: "News", preheader: "", contentMd: "Hi" } },
+    });
+
+    await expect(scheduleNewsletterSend(api, nl.id)).rejects.toMatchObject({ code: "forbidden" });
+    const admin = f.ctx(
+      { kind: "api_key", apiKeyId: "k2", scopes: ["settings:write"], label: "x" },
+      "api",
+    );
+    await expect(
+      updateWorkspace(admin, { integrationsCanSendNewsletters: true }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await updateWorkspace(f.owner, { integrationsCanSendNewsletters: true });
+    await expect(scheduleNewsletterSend(api, nl.id, { delayHours: 1 })).rejects.toMatchObject({
+      code: "validation",
+    });
+    await expect(startSendingNewsletter(api, nl.id)).rejects.toMatchObject({ code: "forbidden" });
+
+    const before = Date.now();
+    const r = await scheduleNewsletterSend(api, nl.id);
+    expect(r.recipients).toBe(1);
+    expect(r.newsletter).toMatchObject({ status: "scheduled", scheduledLabel: "Bot" });
+    expect(r.newsletter.scheduledFor!.getTime()).toBeGreaterThanOrEqual(before + 24 * 3_600_000);
+    await expect(
+      setNewsletterTranslation(api, nl.id, "en", { subject: "Late edit" }),
+    ).rejects.toMatchObject({ code: "conflict" });
+
+    // Not due yet: the worker leaves it alone.
+    expect(await startScheduledNewsletter(f.owner, nl.id)).toBeNull();
+    expect((await dueScheduledNewsletterIds(t.db)).map((n) => n.id)).not.toContain(nl.id);
+    const later = new Date(Date.now() + 25 * 3_600_000);
+    expect((await dueScheduledNewsletterIds(t.db, later)).map((n) => n.id)).toContain(nl.id);
+
+    // Cancel goes back to an editable draft; schedule again and send it now from the dashboard.
+    expect(await cancelScheduledNewsletter(api, nl.id)).toMatchObject({
+      status: "draft",
+      scheduledFor: null,
+    });
+    await expect(cancelScheduledNewsletter(api, nl.id)).rejects.toMatchObject({
+      code: "conflict",
+    });
+    await scheduleNewsletterSend(api, nl.id, { delayHours: 48 });
+    expect(await startSendingNewsletter(f.owner, nl.id)).toEqual({ recipients: 1 });
+    expect((await getNewsletter(f.owner, nl.id)).status).toBe("sending");
   });
 
   it("picks the subscriber's language, then the default, then any", () => {

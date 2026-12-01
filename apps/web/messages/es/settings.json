@@ -263,6 +263,10 @@
       "title": "Las integraciones pueden publicar",
       "description": "Desactivado (recomendado), la API y el MCP crean y editan borradores, y lo que intenten publicar queda pendiente de revisión (Entradas → Pendientes) hasta que una persona lo apruebe. Activado, las claves con permiso de publicar y las apps MCP autorizadas pueden publicar, programar y editar entradas publicadas."
     },
+    "sending": {
+      "title": "Las integraciones pueden enviar newsletters",
+      "description": "Si está activado, las API keys con permiso de newsletters y las apps MCP autorizadas (como Claude) pueden programar una newsletter. Sale como pronto 24 horas después y todo el equipo del espacio recibe una copia por email con botones para enviarla ya o cancelarla."
+    },
     "keys": {
       "title": "Claves de API",
       "description": "Claves del espacio para la API REST y el servidor MCP. Trátalas como contraseñas.",
@@ -296,8 +300,13 @@
         "subscribers:read": "Ver suscriptores",
         "subscribers:write": "Gestionar suscriptores",
         "newsletters:read": "Ver newsletters",
-        "newsletters:write": "Crear borradores de newsletter"
-      }
+        "newsletters:write": "Crear y programar newsletters"
+      },
+      "edit": "Editar",
+      "editTitle": "Editar API key",
+      "editDescription": "Cambia su nombre y permisos. La clave sigue siendo la misma.",
+      "save": "Guardar",
+      "saved": "Key actualizada"
     },
     "mcp": {
       "title": "Conecta agentes de IA (MCP)",

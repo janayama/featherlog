@@ -263,6 +263,10 @@
       "title": "Integrations can publish",
       "description": "When off (recommended), the API and MCP create and edit drafts, and when they publish the post goes to the review queue (Posts → Pending review) for a person to approve. When on, keys with the publish scope and authorized MCP apps can publish, schedule and edit live posts."
     },
+    "sending": {
+      "title": "Integrations can send newsletters",
+      "description": "When on, API keys with the newsletter permission and authorized MCP apps (such as Claude) can schedule a newsletter. It goes out 24 hours later at the earliest, and everyone in the workspace gets a copy by email with buttons to send it now or cancel it."
+    },
     "keys": {
       "title": "API keys",
       "description": "Workspace keys for the REST API and the MCP server. Treat them like passwords.",
@@ -296,8 +300,13 @@
         "subscribers:read": "View subscribers",
         "subscribers:write": "Manage subscribers",
         "newsletters:read": "View newsletters",
-        "newsletters:write": "Create newsletter drafts"
-      }
+        "newsletters:write": "Create & schedule newsletters"
+      },
+      "edit": "Edit",
+      "editTitle": "Edit API key",
+      "editDescription": "Change its name and permissions. The key itself stays the same.",
+      "save": "Save",
+      "saved": "Key updated"
     },
     "mcp": {
       "title": "Connect AI agents (MCP)",

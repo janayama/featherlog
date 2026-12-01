@@ -9,7 +9,7 @@ import {
   postViews,
   subscribers,
 } from "@featherlog/db";
-import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { actorLabel, actorUserId, assertCan, type Ctx } from "./auth";
 import { AppError, notFound } from "./errors";
@@ -19,7 +19,14 @@ import { isLocale } from "./locales";
 import { hydratePosts, type Post } from "./posts";
 import { getWorkspace } from "./workspaces";
 
-export const NEWSLETTER_STATUSES = ["generating", "draft", "sending", "sent", "failed"] as const;
+export const NEWSLETTER_STATUSES = [
+  "generating",
+  "draft",
+  "scheduled",
+  "sending",
+  "sent",
+  "failed",
+] as const;
 export type NewsletterStatus = (typeof NEWSLETTER_STATUSES)[number];
 export type NewsletterGenerator = "ai" | "basic" | "manual";
 export type NewsletterRow = typeof newsletters.$inferSelect;
@@ -396,53 +403,171 @@ export function newsletterLocaleFor(
   return available[0]!;
 }
 
+/** Hours between an integration scheduling a send and the send itself, at least. */
+export const SCHEDULED_SEND_MIN_HOURS = 24;
+export const SCHEDULED_SEND_MAX_HOURS = 24 * 7;
+
+/** Checks a draft can go out: written, with posts and with someone to send it to. */
+async function assertSendable(c: Ctx, row: NewsletterRow) {
+  const [nl] = await hydrate(c.db, [row]);
+  const locales = Object.keys(nl!.translations);
+  if (locales.length === 0) throw new AppError("validation", "Write the email before sending it");
+  if (nl!.posts.length === 0) throw new AppError("validation", "The newsletter has no posts");
+  const settings = await getNewsletterSettings(c.db, c.workspaceId);
+  const [r] = await c.db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(subscribers)
+    .where(recipientsWhere(c.workspaceId, row.id, settings.skipReaders));
+  if (!r?.n) throw new AppError("validation", "There are no subscribers");
+  return { locales, settings, recipients: r.n };
+}
+
+/** Freezes the recipient list and marks the newsletter as sending (inside a transaction). */
+async function beginSending(c: Ctx, row: NewsletterRow) {
+  const { locales, settings } = await assertSendable(c, row);
+  const id = row.id;
+  const ws = await getWorkspace(c.db, c.workspaceId);
+  const recipients = await c.db
+    .select({ id: subscribers.id, email: subscribers.email, locale: subscribers.locale })
+    .from(subscribers)
+    .where(recipientsWhere(c.workspaceId, id, settings.skipReaders));
+  for (let i = 0; i < recipients.length; i += 1000)
+    await c.db.insert(newsletterDeliveries).values(
+      recipients.slice(i, i + 1000).map((s) => ({
+        newsletterId: id,
+        subscriberId: s.id,
+        email: s.email,
+        locale: newsletterLocaleFor(s.locale, locales, ws.defaultLocale),
+      })),
+    );
+  const now = new Date();
+  await c.db
+    .update(newsletters)
+    .set({
+      status: "sending",
+      sendStartedAt: now,
+      sentBy: actorUserId(c.actor) ?? row.sentBy,
+      recipients: recipients.length,
+      version: row.version + 1,
+      updatedAt: now,
+    })
+    .where(eq(newsletters.id, id));
+  await emit(c.db, c.workspaceId, "newsletter.sending", { id, recipients: recipients.length });
+  return { recipients: recipients.length };
+}
+
 /**
- * Freezes the recipient list and marks the newsletter as sending. Only a person in the dashboard
- * can do this: integrations prepare drafts, never send them.
+ * Sends a draft now, or a scheduled newsletter ahead of time ("Send now"). Only a person in the
+ * dashboard can do this; integrations schedule sends with `scheduleNewsletterSend`.
  */
 export async function startSendingNewsletter(ctx: Ctx, id: string) {
   assertCan(ctx, "newsletters:write");
   if (ctx.via !== "panel")
-    throw new AppError("forbidden", "Newsletters can only be sent from the dashboard");
+    throw new AppError("forbidden", "Newsletters can only be sent right away from the dashboard");
+  return inTx(ctx, async (c) => {
+    const row = await loadRow(c, id, true);
+    if (row.status !== "draft" && row.status !== "scheduled")
+      throw new AppError("conflict", `A newsletter that is ${row.status} can't be sent`);
+    return beginSending(c, row);
+  });
+}
+
+/**
+ * Schedules a draft to go out after a review window (24 hours by default). Integrations can only
+ * do this when the workspace allows it (`integrationsCanSendNewsletters`); the team gets a copy
+ * and can send it right away or cancel it from the dashboard until then.
+ */
+export async function scheduleNewsletterSend(
+  ctx: Ctx,
+  id: string,
+  opts: { delayHours?: number } = {},
+) {
+  assertCan(ctx, "newsletters:write");
+  const ws = await getWorkspace(ctx.db, ctx.workspaceId);
+  if (ctx.via !== "panel" && !ws.integrationsCanSendNewsletters)
+    throw new AppError(
+      "forbidden",
+      "This workspace doesn't let integrations send newsletters (Settings → API & MCP). A person can send it from the dashboard.",
+    );
+  const hours = opts.delayHours ?? SCHEDULED_SEND_MIN_HOURS;
+  if (
+    !Number.isFinite(hours) ||
+    hours < SCHEDULED_SEND_MIN_HOURS ||
+    hours > SCHEDULED_SEND_MAX_HOURS
+  )
+    throw new AppError(
+      "validation",
+      `delayHours must be between ${SCHEDULED_SEND_MIN_HOURS} and ${SCHEDULED_SEND_MAX_HOURS}`,
+    );
   return inTx(ctx, async (c) => {
     const row = await loadRow(c, id, true);
     if (row.status !== "draft")
-      throw new AppError("conflict", `A newsletter that is ${row.status} can't be sent`);
-    const [nl] = await hydrate(c.db, [row]);
-    const locales = Object.keys(nl!.translations);
-    if (locales.length === 0) throw new AppError("validation", "Write the email before sending it");
-    if (nl!.posts.length === 0) throw new AppError("validation", "The newsletter has no posts");
-    const ws = await getWorkspace(c.db, c.workspaceId);
-    const settings = await getNewsletterSettings(c.db, c.workspaceId);
-    const recipients = await c.db
-      .select({ id: subscribers.id, email: subscribers.email, locale: subscribers.locale })
-      .from(subscribers)
-      .where(recipientsWhere(c.workspaceId, id, settings.skipReaders));
-    if (recipients.length === 0) throw new AppError("validation", "There are no subscribers");
-    for (let i = 0; i < recipients.length; i += 1000)
-      await c.db.insert(newsletterDeliveries).values(
-        recipients.slice(i, i + 1000).map((s) => ({
-          newsletterId: id,
-          subscriberId: s.id,
-          email: s.email,
-          locale: newsletterLocaleFor(s.locale, locales, ws.defaultLocale),
-        })),
-      );
-    const now = new Date();
-    await c.db
+      throw new AppError("conflict", `A newsletter that is ${row.status} can't be scheduled`);
+    const { recipients } = await assertSendable(c, row);
+    const scheduledFor = new Date(Date.now() + hours * 3_600_000);
+    const [updated] = await c.db
       .update(newsletters)
       .set({
-        status: "sending",
-        sendStartedAt: now,
-        sentBy: actorUserId(c.actor),
-        recipients: recipients.length,
+        status: "scheduled",
+        scheduledFor,
+        scheduledLabel: actorLabel(c.actor),
         version: row.version + 1,
-        updatedAt: now,
+        updatedAt: new Date(),
       })
-      .where(eq(newsletters.id, id));
-    await emit(c.db, c.workspaceId, "newsletter.sending", { id, recipients: recipients.length });
-    return { recipients: recipients.length };
+      .where(eq(newsletters.id, id))
+      .returning();
+    await emit(c.db, c.workspaceId, "newsletter.scheduled", {
+      id,
+      scheduledFor: scheduledFor.toISOString(),
+      recipients,
+    });
+    return { newsletter: (await hydrate(c.db, [updated!]))[0]!, recipients };
   });
+}
+
+/** Turns a scheduled newsletter back into a draft. Anyone who may write newsletters can do it. */
+export async function cancelScheduledNewsletter(ctx: Ctx, id: string) {
+  assertCan(ctx, "newsletters:write");
+  return inTx(ctx, async (c) => {
+    const row = await loadRow(c, id, true);
+    if (row.status !== "scheduled")
+      throw new AppError("conflict", `A newsletter that is ${row.status} is not scheduled`);
+    const [updated] = await c.db
+      .update(newsletters)
+      .set({
+        status: "draft",
+        scheduledFor: null,
+        scheduledLabel: null,
+        version: row.version + 1,
+        updatedAt: new Date(),
+      })
+      .where(eq(newsletters.id, id))
+      .returning();
+    await emit(c.db, c.workspaceId, "newsletter.unscheduled", { id });
+    return (await hydrate(c.db, [updated!]))[0]!;
+  });
+}
+
+/**
+ * Starts a scheduled newsletter whose time has come. Called by the worker with a system context.
+ * Returns null when it is not (or no longer) due.
+ */
+export async function startScheduledNewsletter(ctx: Ctx, id: string) {
+  assertCan(ctx, "newsletters:write");
+  return inTx(ctx, async (c) => {
+    const row = await loadRow(c, id, true);
+    if (row.status !== "scheduled" || !row.scheduledFor || row.scheduledFor > new Date())
+      return null;
+    return beginSending(c, row);
+  });
+}
+
+/** Scheduled newsletters whose time has come. */
+export async function dueScheduledNewsletterIds(db: DbOrTx, now = new Date()) {
+  return db
+    .select({ id: newsletters.id, workspaceId: newsletters.workspaceId })
+    .from(newsletters)
+    .where(and(eq(newsletters.status, "scheduled"), lte(newsletters.scheduledFor, now)));
 }
 
 /**

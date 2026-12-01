@@ -1,6 +1,6 @@
 "use client";
 import { SCOPES, type Scope } from "@featherlog/core/client";
-import { Bot, ExternalLink, KeyRound, Plus } from "lucide-react";
+import { Bot, ExternalLink, KeyRound, Pencil, Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/settings/confirm-dialog";
@@ -17,6 +17,8 @@ import {
   revokeApiKeyAction,
   revokeAppAction,
   setIntegrationsCanPublishAction,
+  setIntegrationsCanSendNewslettersAction,
+  updateApiKeyAction,
 } from "./actions";
 
 type Key = {
@@ -35,6 +37,7 @@ const DEFAULT_SCOPES: Scope[] = ["posts:read", "posts:write", "assets:write"];
 export function ApiSettings(props: {
   workspace: string;
   integrationsCanPublish: boolean;
+  integrationsCanSendNewsletters: boolean;
   appUrl: string;
   keys: Key[];
   apps: App[];
@@ -43,7 +46,10 @@ export function ApiSettings(props: {
   const format = useFormatter();
   const { pending, run } = useActionRunner();
   const [canPublish, setCanPublish] = useState(props.integrationsCanPublish);
+  const [canSend, setCanSend] = useState(props.integrationsCanSendNewsletters);
   const [open, setOpen] = useState(false);
+  /** The key being edited; null while creating a new one. */
+  const [editing, setEditing] = useState<Key | null>(null);
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<Scope[]>(DEFAULT_SCOPES);
   const [expires, setExpires] = useState("");
@@ -69,6 +75,20 @@ export function ApiSettings(props: {
               });
             }}
           />
+          <SwitchRow
+            id="integrations-can-send-newsletters"
+            label={t("sending.title")}
+            description={t("sending.description")}
+            checked={canSend}
+            disabled={pending}
+            onCheckedChange={(v) => {
+              setCanSend(v);
+              run(() => setIntegrationsCanSendNewslettersAction(props.workspace, v), {
+                success: t("sending.title"),
+                onError: () => setCanSend(!v),
+              });
+            }}
+          />
         </CardBody>
       </Card>
 
@@ -77,7 +97,15 @@ export function ApiSettings(props: {
           title={t("keys.title")}
           description={t("keys.description")}
           actions={
-            <Button size="sm" onClick={() => setOpen(true)}>
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditing(null);
+                setName("");
+                setScopes(DEFAULT_SCOPES);
+                setOpen(true);
+              }}
+            >
               <Plus /> {t("keys.create")}
             </Button>
           }
@@ -109,6 +137,18 @@ export function ApiSettings(props: {
                     {k.expiresAt ? ` · ${t("keys.expires")} ${date(k.expiresAt)}` : ""}
                   </p>
                 </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setEditing(k);
+                    setName(k.name);
+                    setScopes(k.scopes);
+                    setOpen(true);
+                  }}
+                >
+                  <Pencil /> {t("keys.edit")}
+                </Button>
                 <ConfirmDialog
                   trigger={
                     <Button variant="ghost" size="sm" className="text-danger">
@@ -221,6 +261,7 @@ export function ApiSettings(props: {
           if (!v) {
             setOpen(false);
             setSecret(null);
+            setEditing(null);
           }
         }}
       >
@@ -239,11 +280,24 @@ export function ApiSettings(props: {
             </div>
           </DialogContent>
         ) : (
-          <DialogContent title={t("keys.create")}>
+          <DialogContent
+            title={editing ? t("keys.editTitle") : t("keys.create")}
+            description={editing ? t("keys.editDescription") : undefined}
+          >
             <form
               className="grid gap-4"
               onSubmit={(e) => {
                 e.preventDefault();
+                if (editing) {
+                  run(() => updateApiKeyAction(props.workspace, editing.id, { name, scopes }), {
+                    success: t("keys.saved"),
+                    onSuccess: () => {
+                      setOpen(false);
+                      setEditing(null);
+                    },
+                  });
+                  return;
+                }
                 run(
                   () =>
                     createApiKeyAction(props.workspace, {
@@ -296,23 +350,25 @@ export function ApiSettings(props: {
                   </label>
                 ))}
               </fieldset>
-              <Field label={t("keys.expires")} htmlFor="key-expires">
-                <Select
-                  id="key-expires"
-                  value={expires}
-                  onChange={(e) => setExpires(e.target.value)}
-                >
-                  <option value="">{t("keys.never")}</option>
-                  {[30, 90, 365].map((d) => (
-                    <option key={d} value={d}>
-                      {t("keys.days", { count: d })}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              {editing ? null : (
+                <Field label={t("keys.expires")} htmlFor="key-expires">
+                  <Select
+                    id="key-expires"
+                    value={expires}
+                    onChange={(e) => setExpires(e.target.value)}
+                  >
+                    <option value="">{t("keys.never")}</option>
+                    {[30, 90, 365].map((d) => (
+                      <option key={d} value={d}>
+                        {t("keys.days", { count: d })}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
               <div className="flex justify-end">
                 <Button type="submit" loading={pending} disabled={!name || scopes.length === 0}>
-                  {t("keys.create")}
+                  {editing ? t("keys.save") : t("keys.create")}
                 </Button>
               </div>
             </form>

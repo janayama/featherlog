@@ -15,6 +15,7 @@
   "status": {
     "generating": "Writing…",
     "draft": "Draft",
+    "scheduled": "Scheduled",
     "sending": "Sending",
     "sent": "Sent",
     "failed": "Failed"
@@ -82,5 +83,12 @@
   "emailReaders": "{count, plural, =0 {Nobody has opened a post from this email yet.} one {# person opened a post from this email.} other {# people opened a post from this email.}}",
   "reads": "{count, plural, one {# read} other {# reads}}",
   "readsDetail": "{widget} in the app · {email} from email",
-  "skippedReaders": "{count, plural, one {# subscriber who already read everything is skipped.} other {# subscribers who already read everything are skipped.}}"
+  "skippedReaders": "{count, plural, one {# subscriber who already read everything is skipped.} other {# subscribers who already read everything are skipped.}}",
+  "scheduledFor": "Scheduled for {date} by {who}",
+  "scheduledBody": "It goes out to {count, plural, one {# subscriber} other {# subscribers}}. Everyone in the workspace got a copy by email. Cancel it to make changes.",
+  "sendNow": "Send now",
+  "cancelSend": "Cancel send",
+  "cancelSendTitle": "Cancel this send?",
+  "cancelSendDescription": "The newsletter goes back to being a draft. You can edit it and send it whenever you want.",
+  "cancelledSend": "Send cancelled. It's a draft again."
 }

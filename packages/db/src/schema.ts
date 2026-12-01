@@ -107,6 +107,10 @@ export const workspaces = pgTable("workspaces", {
   locales: text("locales").array().notNull().default(sql`ARRAY['en']::text[]`),
   missingTranslation: text("missing_translation").notNull().default("fallback"),
   integrationsCanPublish: boolean("integrations_can_publish").notNull().default(false),
+  /** API keys and MCP sessions may schedule newsletter sends (always with a cancel window). */
+  integrationsCanSendNewsletters: boolean("integrations_can_send_newsletters")
+    .notNull()
+    .default(false),
   customDomain: text("custom_domain").unique(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -346,7 +350,7 @@ export const newsletters = pgTable(
     workspaceId: text("workspace_id")
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
-    /** `generating` | `draft` | `sending` | `sent` | `failed` */
+    /** `generating` | `draft` | `scheduled` | `sending` | `sent` | `failed` */
     status: text("status").notNull().default("draft"),
     /** `ai` | `basic` (title + excerpt) | `manual` */
     generator: text("generator").notNull().default("basic"),
@@ -358,6 +362,9 @@ export const newsletters = pgTable(
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     actorLabel: text("actor_label"),
     sentBy: text("sent_by").references(() => user.id, { onDelete: "set null" }),
+    /** When a `scheduled` newsletter starts sending, and who scheduled it. */
+    scheduledFor: ts("scheduled_for"),
+    scheduledLabel: text("scheduled_label"),
     sendStartedAt: ts("send_started_at"),
     sentAt: ts("sent_at"),
     recipients: integer("recipients").notNull().default(0),

@@ -25,6 +25,7 @@ export default async function ApiSettingsPage({ params }: { params: Promise<{ ws
       <ApiSettings
         workspace={workspace.slug}
         integrationsCanPublish={workspace.integrationsCanPublish}
+        integrationsCanSendNewsletters={workspace.integrationsCanSendNewsletters}
         appUrl={env.APP_URL}
         keys={keys.map((k) => ({
           ...k,

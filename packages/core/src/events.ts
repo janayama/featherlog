@@ -13,6 +13,8 @@ export type DomainEvent =
   | "subscriber.bounced"
   | "newsletter.created"
   | "newsletter.deleted"
+  | "newsletter.scheduled"
+  | "newsletter.unscheduled"
   | "newsletter.sending"
   | "newsletter.sent";
 

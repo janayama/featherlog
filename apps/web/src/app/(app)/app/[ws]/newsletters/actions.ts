@@ -1,6 +1,7 @@
 "use server";
 import {
   AppError,
+  cancelScheduledNewsletter,
   createNewsletter,
   deleteNewsletter,
   getNewsletter,
@@ -94,6 +95,15 @@ export async function sendNewsletterAction(ws: string, id: string) {
     revalidatePath(base(workspace.slug));
     revalidatePath(`${base(workspace.slug)}/${id}`);
     return r;
+  });
+}
+
+export async function cancelScheduledNewsletterAction(ws: string, id: string) {
+  const { ctx, workspace } = await getWorkspaceContext(ws);
+  return runAction(async () => {
+    await cancelScheduledNewsletter(ctx, id);
+    revalidatePath(base(workspace.slug));
+    revalidatePath(`${base(workspace.slug)}/${id}`);
   });
 }
 

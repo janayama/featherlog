@@ -90,6 +90,7 @@ export function serializeWorkspace(ws: Workspace) {
     privateMode: ws.privateMode,
     whitelabel: ws.whitelabel,
     integrationsCanPublish: ws.integrationsCanPublish,
+    integrationsCanSendNewsletters: ws.integrationsCanSendNewsletters,
   };
 }
 
@@ -121,6 +122,8 @@ export function serializeNewsletter(ws: Workspace, n: Newsletter) {
     sentCount: n.sentCount,
     failedCount: n.failedCount,
     sentAt: n.sentAt?.toISOString() ?? null,
+    scheduledFor: n.scheduledFor?.toISOString() ?? null,
+    scheduledBy: n.scheduledLabel,
     createdAt: n.createdAt.toISOString(),
     updatedAt: n.updatedAt.toISOString(),
     translations: n.translations,
