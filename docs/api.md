@@ -24,7 +24,7 @@ A key belongs to **one workspace** and acts on behalf of the workspace, not a pe
 | --- | --- |
 | `posts:read` | List and read posts. |
 | `posts:write` | Create, edit and delete posts and translations. |
-| `posts:publish` | Publish, schedule and unpublish (see [Integrations can publish](#integrations-can-publish)). |
+| `posts:publish` | Publish, schedule and unpublish (see [What happens when integrations publish](#what-happens-when-integrations-publish)). |
 | `categories:write` | Create, edit and delete categories. |
 | `assets:write` | Upload images (`POST /assets` and `POST /uploads`). |
 | `uploads:write` | Upload images and MP4 videos with `POST /uploads`. **Nothing else**: a key whose only scope is `uploads:write` gets `403` on every other endpoint, including the read-only ones, and can't be used with MCP. Use it for unattended agents. |
@@ -37,9 +37,15 @@ A key belongs to **one workspace** and acts on behalf of the workspace, not a pe
 
 Reading the workspace, locales, categories, widget settings and members only needs a valid key (except upload-only keys, see above). A missing scope returns `403`.
 
-### Integrations can publish
+### What happens when integrations publish
 
-Each workspace has a switch, **Settings → API & MCP → Integrations can publish**. It is **off by default**. While it is off, API keys and MCP clients work with drafts, and **publishing or scheduling sends the post to the review queue** instead: the response is `200` with `status: "in_review"`, and a person approves it from the dashboard (**Posts → Pending review**). Unpublishing, and editing or deleting a post that is already published or scheduled, return `403`.
+Each workspace chooses what happens when an integration publishes, in **Settings → API & MCP → When an integration publishes a post** (`integrationsPublishMode`):
+
+- **Review first** (`review`, the default): API keys and MCP clients work with drafts, and **publishing or scheduling sends the post to the review queue** instead: the response is `200` with `status: "in_review"`, and a person approves it from the dashboard (**Posts → Pending review**). Unpublishing, and editing or deleting a post that is already published or scheduled, return `403`.
+- **Publish after a delay** (`delayed`): publishing or scheduling makes the post `scheduled` at least `integrationsPublishDelayHours` ahead (24 by default; a later date is kept, an earlier one moves to that floor), and the team gets an email with **Publish now**, **Back to draft** and **Review** links. Until it goes live the integration can still edit, reschedule, unpublish or delete it; once live, those return `403`. Who gets the email is configurable: everyone in the workspace, owners and admins, or a list of addresses.
+- **Publish right away** (`direct`): integrations publish, schedule and edit live posts.
+
+Only the dashboard can change this setting.
 
 ### Review queue
 
@@ -204,7 +210,7 @@ curl -X PUT "$FL/posts/$POST_ID/translations/es" \
 
 ### Publish
 
-This requires `posts:publish` and **Integrations can publish**.
+This requires `posts:publish`. What it does for an integration depends on the workspace's publishing mode (review, delayed or direct).
 
 ```sh
 # now

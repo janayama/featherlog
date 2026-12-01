@@ -25,7 +25,12 @@ export default async function ApiSettingsPage({ params }: { params: Promise<{ ws
       <PageHeader title={t("title")} description={t("description")} />
       <ApiSettings
         workspace={workspace.slug}
-        integrationsCanPublish={workspace.integrationsCanPublish}
+        publishing={{
+          mode: workspace.integrationsPublishMode as "review" | "delayed" | "direct",
+          delayHours: workspace.integrationsPublishDelayHours,
+          noticeTo: workspace.integrationsPublishNoticeTo as "members" | "admins" | "emails",
+          noticeEmails: workspace.integrationsPublishNoticeEmails,
+        }}
         integrationsCanSendNewsletters={workspace.integrationsCanSendNewsletters}
         scheduledSend={{
           delayHours: nlSettings.scheduledSendDelayHours,

@@ -8,10 +8,13 @@ export const metadata = { title: "Edit post" };
 
 export default async function EditPostPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ ws: string; id: string }>;
+  searchParams: Promise<{ action?: string }>;
 }) {
   const { ws, id } = await params;
+  const { action } = await searchParams;
   const wctx = await getWorkspaceContext(ws);
   const post = await getPost(wctx.ctx, id).catch((e) => {
     if (isAppError(e) && e.code === "not_found") notFound();
@@ -22,6 +25,7 @@ export default async function EditPostPage({
     <PostEditor
       key={post.id}
       {...base}
+      action={action === "publish" || action === "draft" ? action : null}
       initial={{
         id: post.id,
         version: post.version,

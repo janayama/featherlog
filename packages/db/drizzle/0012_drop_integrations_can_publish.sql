@@ -1,0 +1,1 @@
+ALTER TABLE "workspaces" DROP COLUMN "integrations_can_publish";

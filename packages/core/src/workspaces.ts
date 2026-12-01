@@ -16,6 +16,7 @@ import { AppError, notFound } from "./errors";
 import { emit } from "./events";
 import { newId, newWorkspacePublicId, slugify } from "./ids";
 import { isLocale } from "./locales";
+import { listMembers } from "./members";
 
 export type Workspace = typeof workspaces.$inferSelect;
 
@@ -38,6 +39,19 @@ export const CreateWorkspaceInput = z.object({
     .or(z.literal("").transform(() => undefined)),
 });
 
+/** What happens when an integration publishes a post. */
+export const PUBLISH_MODES = ["review", "delayed", "direct"] as const;
+export type PublishMode = (typeof PUBLISH_MODES)[number];
+
+/** Settings that decide what integrations may do: only the dashboard changes them. */
+const INTEGRATION_POLICY_FIELDS = [
+  "integrationsPublishMode",
+  "integrationsPublishDelayHours",
+  "integrationsPublishNoticeTo",
+  "integrationsPublishNoticeEmails",
+  "integrationsCanSendNewsletters",
+] as const;
+
 export const UpdateWorkspaceInput = z
   .object({
     name: z.string().trim().min(1).max(80),
@@ -56,7 +70,10 @@ export const UpdateWorkspaceInput = z
     defaultLocale: localeSchema,
     locales: z.array(localeSchema).min(1).max(15),
     missingTranslation: z.enum(["fallback", "hide"]),
-    integrationsCanPublish: z.boolean(),
+    integrationsPublishMode: z.enum(PUBLISH_MODES),
+    integrationsPublishDelayHours: z.number().int().min(1).max(168),
+    integrationsPublishNoticeTo: z.enum(["members", "admins", "emails"]),
+    integrationsPublishNoticeEmails: z.array(z.email()).max(20),
     integrationsCanSendNewsletters: z.boolean(),
   })
   .partial();
@@ -186,9 +203,20 @@ export async function getMembershipRole(
 export async function updateWorkspace(ctx: Ctx, rawInput: z.input<typeof UpdateWorkspaceInput>) {
   assertCan(ctx, "settings:write");
   const input = UpdateWorkspaceInput.parse(rawInput);
-  if (input.integrationsCanSendNewsletters !== undefined && ctx.via !== "panel")
-    throw new AppError("forbidden", "Only the dashboard can change who may send newsletters");
+  if (ctx.via !== "panel" && INTEGRATION_POLICY_FIELDS.some((k) => input[k] !== undefined))
+    throw new AppError("forbidden", "Only the dashboard can change what integrations may do");
   const current = await getWorkspace(ctx.db, ctx.workspaceId);
+  if (input.integrationsPublishNoticeEmails)
+    input.integrationsPublishNoticeEmails = [
+      ...new Set(input.integrationsPublishNoticeEmails.map((e) => e.trim().toLowerCase())),
+    ];
+  if (
+    (input.integrationsPublishNoticeTo ?? current.integrationsPublishNoticeTo) === "emails" &&
+    (input.integrationsPublishNoticeEmails ?? current.integrationsPublishNoticeEmails).length === 0
+  )
+    throw new AppError("validation", "Add at least one email address", {
+      field: "integrationsPublishNoticeEmails",
+    });
 
   if (input.locales || input.defaultLocale) {
     const locales = [...new Set(input.locales ?? current.locales)];
@@ -222,4 +250,21 @@ export async function updateWorkspace(ctx: Ctx, rawInput: z.input<typeof UpdateW
 export async function deleteWorkspace(ctx: Ctx) {
   assertCan(ctx, "workspace:delete");
   await ctx.db.delete(workspaces).where(eq(workspaces.id, ctx.workspaceId));
+}
+
+/**
+ * Who gets an email when an integration schedules a post (`integrationsPublishNoticeTo`): every
+ * member, owners and admins, or a list of addresses.
+ */
+export async function publishNoticeRecipients(
+  db: DbOrTx,
+  workspaceId: string,
+): Promise<{ email: string; uiLocale: string | null }[]> {
+  const ws = await getWorkspace(db, workspaceId);
+  if (ws.integrationsPublishNoticeTo === "emails")
+    return ws.integrationsPublishNoticeEmails.map((email) => ({ email, uiLocale: null }));
+  const members = await listMembers(db, workspaceId);
+  return members
+    .filter((m) => ws.integrationsPublishNoticeTo === "members" || m.role !== "editor")
+    .map((m) => ({ email: m.email, uiLocale: m.uiLocale }));
 }

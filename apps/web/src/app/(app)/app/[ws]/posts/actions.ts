@@ -96,6 +96,26 @@ export async function withdrawReviewAction(workspaceSlug: string, id: string, ve
   });
 }
 
+/** "Publish now" for a scheduled post (e.g. one an integration scheduled in delayed mode). */
+export async function publishNowAction(workspaceSlug: string, id: string, version?: number) {
+  const { ctx, workspace } = await getWorkspaceContext(workspaceSlug);
+  return runAction(async () => {
+    const post = await publishPost(ctx, id, { at: new Date(), expectedVersion: version });
+    revalidatePath(`/app/${workspace.slug}`, "layout");
+    return toSaved(post);
+  });
+}
+
+/** "Back to draft" for a scheduled post: it won't go live. */
+export async function backToDraftAction(workspaceSlug: string, id: string, version?: number) {
+  const { ctx, workspace } = await getWorkspaceContext(workspaceSlug);
+  return runAction(async () => {
+    const post = await unpublishPost(ctx, id, { expectedVersion: version });
+    revalidatePath(`/app/${workspace.slug}`, "layout");
+    return toSaved(post);
+  });
+}
+
 export async function deletePostAction(workspaceSlug: string, id: string) {
   const { ctx, workspace } = await getWorkspaceContext(workspaceSlug);
   return runAction(async () => {

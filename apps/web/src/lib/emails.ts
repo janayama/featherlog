@@ -85,3 +85,70 @@ export function invitationEmail(
     text: `${opts.inviter} invited you to ${opts.workspace} on Featherlog: ${opts.url}`,
   };
 }
+
+const SCHEDULED_POST = {
+  en: {
+    subject: "[Scheduled {when}] {title}",
+    heading: "{who} scheduled a post",
+    body: "It goes live on {when} in {workspace}. Until then you can publish it now, edit it or take it back to draft.",
+    publishNow: "Publish now",
+    toDraft: "Back to draft",
+    review: "Review",
+  },
+  es: {
+    subject: "[Programado {when}] {title}",
+    heading: "{who} ha programado un post",
+    body: "Se publicará el {when} en {workspace}. Hasta entonces puedes publicarlo ya, editarlo o pasarlo a borrador.",
+    publishNow: "Publicar ya",
+    toDraft: "Pasar a borrador",
+    review: "Revisar",
+  },
+} as const;
+
+/**
+ * Tells the team an integration scheduled a post (delayed publishing), with links that open it
+ * in the dashboard to publish it now or take it back to draft.
+ */
+export function scheduledPostEmail(
+  to: string,
+  opts: {
+    lang: "en" | "es";
+    workspace: string;
+    who: string;
+    when: string;
+    title: string;
+    excerpt: string;
+    url: string;
+  },
+): Mail {
+  const s = SCHEDULED_POST[opts.lang];
+  const fill = (t: string) =>
+    t
+      .replace("{who}", opts.who)
+      .replace("{when}", opts.when)
+      .replace("{workspace}", opts.workspace)
+      .replace("{title}", opts.title);
+  const button = (label: string, href: string, primary: boolean) =>
+    `<a href="${esc(href)}" style="display:inline-block;margin:4px 8px 4px 0;padding:10px 16px;border-radius:8px;font-weight:600;font-size:14px;text-decoration:none;${primary ? "background:#3778ff;color:#fff" : "background:#fff;color:#111827;border:1px solid #d1d5db"}">${esc(label)}</a>`;
+  return {
+    to,
+    subject: fill(s.subject),
+    html: layout(
+      fill(s.heading),
+      `<p>${esc(fill(s.body))}</p>
+       <div style="margin:20px 0;padding:16px;border:1px solid #e5e7eb;border-radius:8px">
+         <p style="margin:0 0 6px;font-weight:600">${esc(opts.title)}</p>
+         <p style="margin:0;color:#4b5563">${esc(opts.excerpt)}</p>
+       </div>
+       <p>${button(s.publishNow, `${opts.url}?action=publish`, true)}${button(s.toDraft, `${opts.url}?action=draft`, false)}${button(s.review, opts.url, false)}</p>`,
+    ),
+    text: [
+      fill(s.heading),
+      fill(s.body),
+      `${opts.title}\n${opts.excerpt}`,
+      `${s.publishNow}: ${opts.url}?action=publish`,
+      `${s.toDraft}: ${opts.url}?action=draft`,
+      `${s.review}: ${opts.url}`,
+    ].join("\n\n"),
+  };
+}

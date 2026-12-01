@@ -25,6 +25,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { MarkdownEditor, type MarkdownEditorHandle } from "@/components/editor/markdown-editor";
+import { ConfirmDialog } from "@/components/settings/confirm-dialog";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,7 +35,9 @@ import { Select } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import {
+  backToDraftAction,
   deletePostAction,
+  publishNowAction,
   type SavePostInput,
   savePostAction,
   withdrawReviewAction,
@@ -55,6 +58,8 @@ export type EditorProps = {
   categories: { id: string; color: string; names: Record<string, string> }[];
   members: { id: string; name: string; image: string | null }[];
   canPublish: boolean;
+  /** `?action=publish|draft` from the email sent when an integration scheduled the post. */
+  action?: "publish" | "draft" | null;
   initial: {
     id?: string;
     version?: number;
@@ -80,7 +85,14 @@ function toLocalInput(iso: string | null) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function PostEditor({ workspace, categories, members, canPublish, initial }: EditorProps) {
+export function PostEditor({
+  workspace,
+  categories,
+  members,
+  canPublish,
+  action,
+  initial,
+}: EditorProps) {
   const t = useTranslations("posts.editor");
   const tStatus = useTranslations("posts.status");
   const tVia = useTranslations("posts.via");
@@ -473,6 +485,78 @@ export function PostEditor({ workspace, categories, members, canPublish, initial
               </Button>
             </span>
           ) : null}
+        </div>
+      ) : null}
+
+      {status === "scheduled" && canPublish && postId && publishedAt ? (
+        <div
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-brand/20 bg-brand/10 px-4 py-2.5 text-sm"
+          role="status"
+        >
+          <span className="min-w-0 flex-1">
+            <strong className="font-semibold">
+              {t("scheduled.title", {
+                date: format.dateTime(new Date(publishedAt), {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                }),
+              })}
+            </strong>{" "}
+            {initial.createdVia && initial.createdVia !== "panel"
+              ? t("scheduled.by", {
+                  actor: initial.actorLabel ?? tVia(initial.createdVia as "api"),
+                })
+              : null}
+          </span>
+          <span className="flex gap-2">
+            <ConfirmDialog
+              defaultOpen={action === "draft"}
+              trigger={
+                <Button size="sm" variant="secondary" disabled={pending}>
+                  {t("scheduled.toDraft")}
+                </Button>
+              }
+              title={t("scheduled.toDraftTitle")}
+              description={t("scheduled.toDraftDescription")}
+              confirmLabel={t("scheduled.toDraft")}
+              onConfirm={async () => {
+                if (dirty && !(await save(false))) return false;
+                const res = await backToDraftAction(workspace.slug, postId);
+                if (!res.ok) {
+                  toast.error(res.error);
+                  return false;
+                }
+                setPublished(false);
+                setVersion(res.data.version);
+                toast.success(t("scheduled.toDraftDone"));
+                router.replace(`/app/${workspace.slug}/posts/${postId}`);
+              }}
+            />
+            <ConfirmDialog
+              tone="primary"
+              defaultOpen={action === "publish"}
+              trigger={
+                <Button size="sm" disabled={pending}>
+                  {t("scheduled.publishNow")}
+                </Button>
+              }
+              title={t("scheduled.publishNowTitle")}
+              description={t("scheduled.publishNowDescription")}
+              confirmLabel={t("scheduled.publishNow")}
+              onConfirm={async () => {
+                if (dirty && !(await save(false))) return false;
+                const res = await publishNowAction(workspace.slug, postId);
+                if (!res.ok) {
+                  toast.error(res.error);
+                  return false;
+                }
+                setPublishedAt(res.data.publishedAt);
+                setVersion(res.data.version);
+                toast.success(t("scheduled.publishNowDone"));
+                router.replace(`/app/${workspace.slug}/posts/${postId}`);
+              }}
+            />
+          </span>
         </div>
       ) : null}
 

@@ -260,8 +260,31 @@
     "title": "API y MCP",
     "description": "Deja que tus scripts, tu CI y tus agentes de IA lean y publiquen novedades.",
     "publishing": {
-      "title": "Las integraciones pueden publicar",
-      "description": "Desactivado (recomendado), la API y el MCP crean y editan borradores, y lo que intenten publicar queda pendiente de revisión (Entradas → Pendientes) hasta que una persona lo apruebe. Activado, las claves con permiso de publicar y las apps MCP autorizadas pueden publicar, programar y editar entradas publicadas."
+      "title": "Cuando una integración publica un post",
+      "modes": {
+        "review": {
+          "label": "Revisión manual",
+          "description": "El post espera en la cola de revisión (Posts → Pendientes de revisión) hasta que una persona lo aprueba."
+        },
+        "delayed": {
+          "label": "Publicar tras un margen",
+          "description": "El post queda programado para el tiempo indicado abajo y el equipo recibe un email para publicarlo ya o pasarlo a borrador. Las integraciones pueden editarlo hasta que se publica, no después."
+        },
+        "direct": {
+          "label": "Publicar al momento",
+          "description": "Las keys con permiso de publicar y las apps MCP autorizadas publican, programan y editan posts publicados."
+        }
+      },
+      "delay": "Margen antes de publicar (horas)",
+      "delayHint": "Entre 1 y 168. Las integraciones pueden pedir una fecha posterior, nunca anterior.",
+      "noticeTo": "Quién recibe el email",
+      "noticeMembers": "Todo el equipo del espacio",
+      "noticeAdmins": "Propietarios y administradores",
+      "noticeEmails": "Estas direcciones de email",
+      "emails": "Direcciones de email",
+      "emailsHint": "Una por línea, hasta 20.",
+      "save": "Guardar",
+      "saved": "Guardado"
     },
     "sending": {
       "title": "Las integraciones pueden enviar newsletters",

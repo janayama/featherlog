@@ -6,6 +6,8 @@ All notable changes to Featherlog are documented here. The format follows [Keep 
 
 ### Added
 
+- Integrations can publish posts after a delay: **Settings → API & MCP → When an integration publishes a post** has three modes, *Review first* (the review queue, as before), *Publish after a delay* (new: the post is scheduled at least N hours ahead, 24 by default, and the team gets an email to publish it now or take it back to draft) and *Publish right away*. The delay and who gets the email are configurable. Replaces the *Integrations can publish* switch (on → *Publish right away*, off → *Review first*); the API keeps `integrationsCanPublish` as a read-only, deprecated field.
+
 - Integrations can send newsletters, if the workspace allows it (**Settings → API & MCP**, off by default): `send_newsletter` (MCP) and `POST /newsletters/{id}/schedule` schedule a draft (24 hours ahead by default, configurable), and the team (everyone, owners and admins, or a list of addresses) gets a copy by email with **Send now** and **Cancel** buttons. `get_workspace` (MCP) reports pending posts and the last send, so Claude can suggest the next newsletter.
 - API keys can be edited: change a key's name and permissions without replacing it.
 

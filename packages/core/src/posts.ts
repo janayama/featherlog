@@ -254,18 +254,44 @@ async function assertAuthor(db: DbOrTx, workspaceId: string, authorId: string) {
     });
 }
 
-/** Whether publishing from this entry point needs a human's approval (integrations, when disabled). */
+/** Whether publishing from this entry point needs a human's approval (integrations, `review` mode). */
 function needsReview(ctx: Ctx, ws: Workspace) {
-  return ctx.via !== "panel" && !ws.integrationsCanPublish;
+  return ctx.via !== "panel" && ws.integrationsPublishMode === "review";
 }
 
-/** Integrations (API/MCP) can only publish — or touch published posts — when the workspace allows it. */
-function assertIntegrationMayPublish(ctx: Ctx, ws: Workspace) {
-  if (needsReview(ctx, ws)) {
-    throw forbidden(
-      "Publishing from integrations is disabled for this workspace. A workspace admin can enable it in Settings → API.",
-    );
-  }
+/**
+ * In `delayed` mode, the earliest an integration may make a post go live: now plus the
+ * workspace's delay. Null when there is no such floor (dashboard, or another mode).
+ */
+function integrationEarliest(ctx: Ctx, ws: Workspace): Date | null {
+  if (ctx.via === "panel" || ws.integrationsPublishMode !== "delayed") return null;
+  return new Date(Date.now() + ws.integrationsPublishDelayHours * 3_600_000);
+}
+
+/** Moves a go-live date an integration asked for to the delayed-mode floor, if it is earlier. */
+function holdBack(ctx: Ctx, ws: Workspace, at: Date | null): Date | null {
+  const earliest = integrationEarliest(ctx, ws);
+  if (!earliest) return at;
+  return !at || at.getTime() < earliest.getTime() ? earliest : at;
+}
+
+/**
+ * Integrations (API/MCP) may change a published post only in `direct` mode, or in `delayed` mode
+ * while it is still scheduled (not live yet).
+ */
+function assertIntegrationMayTouchPublished(
+  ctx: Ctx,
+  ws: Workspace,
+  row: { publishedAt: Date | null },
+) {
+  if (ctx.via === "panel" || ws.integrationsPublishMode === "direct") return;
+  const notLive = row.publishedAt !== null && row.publishedAt.getTime() > Date.now();
+  if (ws.integrationsPublishMode === "delayed" && notLive) return;
+  throw forbidden(
+    ws.integrationsPublishMode === "delayed"
+      ? "Integrations can't change posts that are already live in this workspace. Ask a person to do it from the dashboard."
+      : "Publishing from integrations is disabled for this workspace. A workspace admin can enable it in Settings → API.",
+  );
 }
 
 function assertCanEdit(ctx: Ctx, post: { authorId: string | null }) {
@@ -343,7 +369,9 @@ async function createPostImpl(ctx: Ctx, raw: z.input<typeof CreatePostInput>): P
     publicId: newPostPublicId(),
     authorId,
     published: publish,
-    publishedAt: input.publishedAt ?? (publish ? new Date() : null),
+    publishedAt: publish
+      ? holdBack(ctx, ws, input.publishedAt ?? new Date())
+      : (input.publishedAt ?? null),
     createdVia: ctx.via,
     actorLabel: actorLabel(ctx.actor),
     ...(review ? { reviewRequestedAt: new Date(), reviewRequestedBy: reviewer(ctx) } : {}),
@@ -377,13 +405,14 @@ async function updatePostImpl(
   assertCanEdit(ctx, row);
   assertVersion(row, opts.expectedVersion);
   const ws = await getWorkspace(ctx.db, ctx.workspaceId);
-  if (row.published) assertIntegrationMayPublish(ctx, ws);
+  if (row.published) assertIntegrationMayTouchPublished(ctx, ws, row);
 
   const patch: Partial<typeof posts.$inferInsert> = {
     updatedAt: new Date(),
     version: row.version + 1,
   };
-  if (input.publishedAt !== undefined) patch.publishedAt = input.publishedAt;
+  if (input.publishedAt !== undefined)
+    patch.publishedAt = row.published ? holdBack(ctx, ws, input.publishedAt) : input.publishedAt;
   if (input.authorId !== undefined) {
     if (input.authorId) await assertAuthor(ctx.db, ws.id, input.authorId);
     patch.authorId = input.authorId;
@@ -474,11 +503,12 @@ async function publishPostImpl(
   assertCan(ctx, "posts:publish");
   assertCanEdit(ctx, row);
   assertVersion(row, opts.expectedVersion);
-  assertIntegrationMayPublish(ctx, ws);
+  if (row.published) assertIntegrationMayTouchPublished(ctx, ws, row);
   const now = new Date();
   let at = opts.at ? dateInput.parse(opts.at) : (row.publishedAt ?? now);
   // Approving a review: the requested date is kept only if it is still ahead.
   if (row.reviewRequestedAt && at.getTime() < now.getTime()) at = now;
+  at = holdBack(ctx, ws, at)!;
   await ctx.db
     .update(posts)
     .set({
@@ -571,7 +601,8 @@ async function unpublishPostImpl(
   assertCanEdit(ctx, row);
   assertVersion(row, opts.expectedVersion);
   const ws = await getWorkspace(ctx.db, ctx.workspaceId);
-  assertIntegrationMayPublish(ctx, ws);
+  if (needsReview(ctx, ws)) assertIntegrationMayTouchPublished(ctx, ws, { publishedAt: null });
+  if (row.published) assertIntegrationMayTouchPublished(ctx, ws, row);
   await ctx.db
     .update(posts)
     .set({ published: false, version: row.version + 1, updatedAt: new Date() })
@@ -586,7 +617,7 @@ async function deletePostImpl(ctx: Ctx, id: string, opts: { expectedVersion?: nu
   assertVersion(row, opts.expectedVersion);
   if (row.published) {
     const ws = await getWorkspace(ctx.db, ctx.workspaceId);
-    assertIntegrationMayPublish(ctx, ws);
+    assertIntegrationMayTouchPublished(ctx, ws, row);
   }
   await ctx.db.update(posts).set({ deletedAt: new Date() }).where(eq(posts.id, row.id));
   await emit(ctx.db, ctx.workspaceId, "post.deleted", { id: row.id });

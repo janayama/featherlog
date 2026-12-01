@@ -106,7 +106,19 @@ export const workspaces = pgTable("workspaces", {
   defaultLocale: text("default_locale").notNull().default("en"),
   locales: text("locales").array().notNull().default(sql`ARRAY['en']::text[]`),
   missingTranslation: text("missing_translation").notNull().default("fallback"),
-  integrationsCanPublish: boolean("integrations_can_publish").notNull().default(false),
+  /**
+   * What happens when an integration (API/MCP) publishes: `review` (it waits in the review
+   * queue), `delayed` (it goes live after `integrationsPublishDelayHours` unless someone stops
+   * it) or `direct`.
+   */
+  integrationsPublishMode: text("integrations_publish_mode").notNull().default("review"),
+  integrationsPublishDelayHours: integer("integrations_publish_delay_hours").notNull().default(24),
+  /** Who gets an email when an integration schedules a post: `members` | `admins` | `emails`. */
+  integrationsPublishNoticeTo: text("integrations_publish_notice_to").notNull().default("members"),
+  integrationsPublishNoticeEmails: text("integrations_publish_notice_emails")
+    .array()
+    .notNull()
+    .default(sql`ARRAY[]::text[]`),
   /** API keys and MCP sessions may schedule newsletter sends (always with a cancel window). */
   integrationsCanSendNewsletters: boolean("integrations_can_send_newsletters")
     .notNull()
