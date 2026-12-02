@@ -47,6 +47,7 @@ import {
 } from "../api/serializers";
 import { fetchPublicUrl } from "../api/ssrf";
 import { queueNewsletterGeneration } from "../jobs";
+import { newsletterWarnings } from "../newsletters/images";
 import { scheduleSendForIntegration } from "../newsletters/schedule";
 import { announceDelayedPost } from "../posts/delayed";
 
@@ -814,7 +815,11 @@ export function buildMcpServer(principal: McpPrincipal) {
     async ({ workspace, id }) =>
       guarded(async () => {
         const r = await resolve(workspace);
-        return serializeNewsletter(r.workspace, await getNewsletter(r.ctx, id));
+        const nl = await getNewsletter(r.ctx, id);
+        return {
+          ...serializeNewsletter(r.workspace, nl),
+          ...(await newsletterWarnings(r.ctx, nl)),
+        };
       }),
   );
 
@@ -852,7 +857,10 @@ export function buildMcpServer(principal: McpPrincipal) {
           generator: generate ? (env.aiEnabled ? "ai" : "basic") : "manual",
         });
         if (generate) await queueNewsletterGeneration(r.workspace.id, nl.id);
-        return serializeNewsletter(r.workspace, nl);
+        return {
+          ...serializeNewsletter(r.workspace, nl),
+          ...(await newsletterWarnings(r.ctx, nl)),
+        };
       }),
   );
 
@@ -876,7 +884,10 @@ export function buildMcpServer(principal: McpPrincipal) {
       guarded(async () => {
         const r = await resolve(workspace);
         const nl = await setNewsletterTranslation(r.ctx, id, locale, tr, { expectedVersion });
-        return serializeNewsletter(r.workspace, nl);
+        return {
+          ...serializeNewsletter(r.workspace, nl),
+          ...(await newsletterWarnings(r.ctx, nl)),
+        };
       }),
   );
 
@@ -900,6 +911,7 @@ export function buildMcpServer(principal: McpPrincipal) {
         return {
           ...serializeNewsletter(r.workspace, out.newsletter),
           scheduledRecipients: out.recipients,
+          ...(await newsletterWarnings(r.ctx, out.newsletter)),
         };
       }),
   );

@@ -90,5 +90,7 @@
   "cancelSend": "Cancel send",
   "cancelSendTitle": "Cancel this send?",
   "cancelSendDescription": "The newsletter goes back to being a draft. You can edit it and send it whenever you want.",
-  "cancelledSend": "Send cancelled. It's a draft again."
+  "cancelledSend": "Send cancelled. It's a draft again.",
+  "heavyGifsTitle": "{count, plural, one {A GIF in this newsletter is over 3 MB} other {# GIFs in this newsletter are over 3 MB}}",
+  "heavyGifsBody": "GIFs go out as they are. Many inboxes load heavy ones slowly or clip the email: consider a lighter GIF, a still image or a link to the post."
 }

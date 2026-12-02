@@ -1,4 +1,5 @@
 import { parseRange } from "@/lib/http-range";
+import { logger } from "@/lib/logger";
 import { storage } from "@/lib/storage";
 import { emailCopy, needsEmailCopy } from "@/server/media";
 
@@ -34,9 +35,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ key: str
     if (!key || key.includes("..") || key.includes("\0")) return notFound();
     // `?format=email`: a PNG/JPEG copy of WebP/AVIF images, for newsletters.
     if (needsEmailCopy(key) && new URL(req.url).searchParams.get("format") === "email") {
-      const copy = await emailCopy(key);
+      // A copy that can't be made doesn't break the email: the original goes out instead.
+      const copy = await emailCopy(key).catch((err) => {
+        logger.warn({ err, key }, "email image copy failed; serving the original");
+        return undefined;
+      });
       if (copy) key = copy.key;
-      file = copy ? { body: copy.body } : null;
+      file = copy === undefined ? await storage.get(key) : copy ? { body: copy.body } : null;
     } else file = await storage.get(key);
   } catch {
     return notFound();

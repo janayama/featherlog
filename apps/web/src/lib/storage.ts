@@ -86,3 +86,18 @@ class S3Storage implements Storage {
 }
 
 export const storage: Storage = env.STORAGE_DRIVER === "s3" ? new S3Storage() : new LocalStorage();
+
+/** The storage key of one of our own file URLs (public URL or `/uploads/` proxy), else null. */
+export function storageKeyFromUrl(url: string): string | null {
+  const clean = url.split(/[?#]/)[0]!;
+  for (const prefix of [storage.url("x").slice(0, -1), `${env.APP_URL}/uploads/`, "/uploads/"]) {
+    if (clean.startsWith(prefix)) {
+      try {
+        return decodeURIComponent(clean.slice(prefix.length)) || null;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}

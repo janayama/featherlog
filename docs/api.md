@@ -245,7 +245,7 @@ curl -X POST "$FL/assets" \
   -F "file=@screenshot.png"
 ```
 
-PNG, JPEG, WebP, GIF and AVIF are accepted, up to 10 MB. Images are converted to WebP, except animated GIFs. URL imports only fetch public `http(s)` addresses: private and loopback networks and redirects are refused. Use the returned URL in Markdown: `![Screenshot](https://…)`.
+PNG, JPEG, WebP, GIF and AVIF are accepted, up to 10 MB. Images are converted to WebP, except animated GIFs. Newsletters don't send the WebP file: they link to a PNG or JPEG copy (at most 1200 px wide and under 1 MB, made on first use), so the same URL works in posts and in email. Keep GIFs under 3 MB: they go out as they are, and newsletter responses report heavier ones in `warnings`. URL imports only fetch public `http(s)` addresses: private and loopback networks and redirects are refused. Use the returned URL in Markdown: `![Screenshot](https://…)`.
 
 ### Upload a file (GIF, MP4) from a script or agent
 

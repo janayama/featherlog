@@ -13,6 +13,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import { env } from "@/lib/env";
 import { postUrl } from "@/lib/public-urls";
+import { heavyGifs } from "@/server/newsletters/images";
 import { getNewsletterContext } from "../guard";
 import { STATUS_TONE } from "../status";
 import { NewsletterView } from "./newsletter-view";
@@ -38,10 +39,16 @@ export default async function NewsletterPage({
   });
   const t = await getTranslations("newsletters");
   const format = await getFormatter();
-  const [posts, audience, reads] = await Promise.all([
+  const [posts, audience, reads, heavy] = await Promise.all([
     Promise.all(nl.posts.map((p) => getPost(ctx, p.postId).catch(() => null))),
     countNewsletterRecipients(ctx, nl.id),
     newsletterReadStats(ctx, nl.id),
+    nl.status === "draft" || nl.status === "scheduled"
+      ? heavyGifs(
+          ctx,
+          Object.values(nl.translations).map((tr) => tr.contentMd),
+        )
+      : [],
   ]);
   const base = `/app/${workspace.slug}/newsletters`;
 
@@ -109,6 +116,10 @@ export default async function NewsletterPage({
         skippedReaders={audience.skippedReaders}
         emailReaders={reads.emailReaders}
         emailEnabled={env.emailEnabled}
+        heavyImages={heavy.map((h) => ({
+          url: h.url,
+          mb: Math.round((h.bytes / 1024 / 1024) * 10) / 10,
+        }))}
       />
     </div>
   );
