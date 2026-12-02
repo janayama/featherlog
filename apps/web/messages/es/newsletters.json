@@ -90,5 +90,7 @@
   "cancelSend": "Cancelar envío",
   "cancelSendTitle": "¿Cancelar este envío?",
   "cancelSendDescription": "La newsletter vuelve a ser un borrador. Podrás editarla y enviarla cuando quieras.",
-  "cancelledSend": "Envío cancelado. Vuelve a ser un borrador."
+  "cancelledSend": "Envío cancelado. Vuelve a ser un borrador.",
+  "heavyGifsTitle": "{count, plural, one {Un GIF de esta newsletter pesa más de 3 MB} other {# GIFs de esta newsletter pesan más de 3 MB}}",
+  "heavyGifsBody": "Los GIF se envían tal cual. Muchos clientes de correo cargan lentos los pesados o recortan el email: plantéate un GIF más ligero, una imagen fija o un enlace al post."
 }

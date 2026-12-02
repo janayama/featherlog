@@ -76,6 +76,7 @@ import { logger } from "@/lib/logger";
 import { sendMailSafe } from "@/lib/mailer";
 import { appUrl } from "@/lib/urls";
 import { queueNewsletterGeneration } from "../jobs";
+import { newsletterWarnings } from "../newsletters/images";
 import { scheduleSendForIntegration } from "../newsletters/schedule";
 import { announceDelayedPost } from "../posts/delayed";
 import { memoryRateLimiter } from "./rate-limit";
@@ -1453,6 +1454,10 @@ const NewsletterOut = z
     ),
     posts: z.array(z.object({ postId: z.string(), position: z.number(), featured: z.boolean() })),
     adminUrl: z.string().openapi({ description: "Where a person reviews and sends it" }),
+    warnings: z.array(z.string()).optional().openapi({
+      description:
+        "Things to check before sending, such as GIFs over 3 MB. Only on single-newsletter responses.",
+    }),
   })
   .openapi("Newsletter");
 
@@ -1499,11 +1504,13 @@ api.openapi(
     request: { params: NewsletterIdParam },
     responses: { 200: json(NewsletterOut), ...errorResponses },
   }),
-  async (c) =>
-    c.json(
-      serializeNewsletter(ws(c), await getNewsletter(ctx(c), c.req.valid("param").newsletterId)),
+  async (c) => {
+    const nl = await getNewsletter(ctx(c), c.req.valid("param").newsletterId);
+    return c.json(
+      { ...serializeNewsletter(ws(c), nl), ...(await newsletterWarnings(ctx(c), nl)) },
       200,
-    ),
+    );
+  },
 );
 
 api.openapi(
@@ -1604,7 +1611,11 @@ api.openapi(
     const body = (await c.req.json().catch(() => ({}))) as { delayHours?: number };
     const r = await scheduleSendForIntegration(ctx(c), newsletterId, body?.delayHours);
     return c.json(
-      { ...serializeNewsletter(ws(c), r.newsletter), scheduledRecipients: r.recipients },
+      {
+        ...serializeNewsletter(ws(c), r.newsletter),
+        scheduledRecipients: r.recipients,
+        ...(await newsletterWarnings(ctx(c), r.newsletter)),
+      },
       200,
     );
   },

@@ -84,17 +84,43 @@ export async function emailCopy(key: string): Promise<{ key: string; body: Buffe
   }
   const original = await storage.get(key);
   if (!original) return null;
-  const image = sharp(original.body).rotate().resize({ width: 1200, withoutEnlargement: true });
-  const { hasAlpha } = await sharp(original.body).metadata();
-  const [ext, mime, body] = hasAlpha
-    ? (["png", "image/png", await image.png({ compressionLevel: 9 }).toBuffer()] as const)
-    : ([
-        "jpg",
-        "image/jpeg",
-        await image.flatten({ background: "#ffffff" }).jpeg({ quality: 85 }).toBuffer(),
-      ] as const);
+  const { ext, mime, body } = await emailSafe(original.body);
   await storage.put(`${key}.${ext}`, body, mime);
   return { key: `${key}.${ext}`, body };
+}
+
+/** Largest email copy: some clients clip or skip heavier images. */
+export const EMAIL_IMAGE_MAX_BYTES = 1024 * 1024;
+export const EMAIL_IMAGE_MAX_WIDTH = 1200;
+
+/**
+ * PNG (transparent images) or JPEG (the rest), at most 1200 px wide and under 1 MB: a PNG that
+ * stays too heavy goes to 256 colours and then to JPEG on white; a JPEG loses quality, then width.
+ */
+export async function emailSafe(
+  input: Buffer,
+): Promise<{ ext: "png" | "jpg"; mime: string; body: Buffer }> {
+  const { hasAlpha } = await sharp(input).metadata();
+  const resized = (width = EMAIL_IMAGE_MAX_WIDTH) =>
+    sharp(input).rotate().resize({ width, withoutEnlargement: true });
+  if (hasAlpha) {
+    for (const palette of [false, true]) {
+      const body = await resized().png({ compressionLevel: 9, palette }).toBuffer();
+      if (body.byteLength < EMAIL_IMAGE_MAX_BYTES) return { ext: "png", mime: "image/png", body };
+    }
+  }
+  let body = Buffer.alloc(0);
+  for (const [width, quality] of [
+    [EMAIL_IMAGE_MAX_WIDTH, 85],
+    [EMAIL_IMAGE_MAX_WIDTH, 70],
+    [EMAIL_IMAGE_MAX_WIDTH, 55],
+    [900, 55],
+    [600, 50],
+  ] as const) {
+    body = await resized(width).flatten({ background: "#ffffff" }).jpeg({ quality }).toBuffer();
+    if (body.byteLength < EMAIL_IMAGE_MAX_BYTES) break;
+  }
+  return { ext: "jpg", mime: "image/jpeg", body };
 }
 
 /* ------------------------------------------------------------------ */

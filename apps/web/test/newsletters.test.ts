@@ -148,11 +148,13 @@ describe("newsletter emails", () => {
 
   it("sends our WebP images as their email-safe copy", async () => {
     const html = await emailBodyHtml(
-      "![](https://app.test/uploads/images/x/a.webp) ![](https://app.test/uploads/images/x/b.gif)",
+      "![Goal timeline](https://app.test/uploads/images/x/a.webp) ![](https://app.test/uploads/images/x/b.gif)",
       "#112233",
       "https://changelog.test/acme",
     );
-    expect(html).toContain('src="https://app.test/uploads/images/x/a.webp?format=email"');
+    expect(html).toMatch(
+      /<img [^>]*alt="Goal timeline"[^>]*src="https:\/\/app\.test\/uploads\/images\/x\/a\.webp\?format=email"|<img [^>]*src="https:\/\/app\.test\/uploads\/images\/x\/a\.webp\?format=email"[^>]*alt="Goal timeline"/,
+    );
     expect(html).toContain('src="https://app.test/uploads/images/x/b.gif"');
     expect(emailImageUrl("https://cdn.other.com/a.webp")).toBe("https://cdn.other.com/a.webp");
   });

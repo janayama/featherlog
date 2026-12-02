@@ -9,6 +9,7 @@ import {
   Send,
   Sparkles,
   Trash2,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -65,6 +66,8 @@ type Props = {
   skippedReaders: number;
   emailReaders: number;
   emailEnabled: boolean;
+  /** Our own GIFs over 3 MB: they go out as they are, so warn before sending. */
+  heavyImages: { url: string; mb: number }[];
 };
 
 /** Re-renders the server page every few seconds while something runs in the background. */
@@ -129,9 +132,39 @@ export function NewsletterView(props: Props) {
       </div>
     );
 
-  if (nl.status === "scheduled") return <ScheduledView {...props} />;
+  return (
+    <div className="grid gap-4">
+      <HeavyImagesNotice images={props.heavyImages} />
+      {nl.status === "scheduled" ? <ScheduledView {...props} /> : <DraftEditor {...props} />}
+    </div>
+  );
+}
 
-  return <DraftEditor {...props} />;
+function HeavyImagesNotice({ images }: { images: Props["heavyImages"] }) {
+  const t = useTranslations("newsletters");
+  if (!images.length) return null;
+  return (
+    <div
+      role="alert"
+      className="flex gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-300"
+    >
+      <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+      <div className="grid gap-1">
+        <p className="font-medium">{t("heavyGifsTitle", { count: images.length })}</p>
+        <p>{t("heavyGifsBody")}</p>
+        <ul className="list-disc pl-5">
+          {images.map((img) => (
+            <li key={img.url}>
+              <a href={img.url} target="_blank" rel="noreferrer" className="underline break-all">
+                {img.url.split("/").pop()}
+              </a>{" "}
+              ({img.mb} MB)
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
 }
 
 function ScheduledView(props: Props) {
