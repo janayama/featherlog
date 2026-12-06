@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { SES_CONFIGURATION_SET_HEADER } from "@/server/newsletters/ses";
 import { env } from "./env";
 import { logger } from "./logger";
 
@@ -24,10 +25,23 @@ export interface Mailer {
   send(mail: Mail): Promise<void>;
 }
 
+/**
+ * The headers an email goes out with: its own, plus `X-SES-CONFIGURATION-SET` when
+ * SES_CONFIGURATION_SET is set, so SES applies that configuration set (events, suppression).
+ */
+export function outgoingHeaders(
+  headers: Record<string, string> | undefined,
+  sesConfigurationSet = env.SES_CONFIGURATION_SET,
+): Record<string, string> | undefined {
+  if (!sesConfigurationSet) return headers;
+  return { ...headers, [SES_CONFIGURATION_SET_HEADER]: sesConfigurationSet };
+}
+
 class SmtpMailer implements Mailer {
   private transport = nodemailer.createTransport(env.SMTP_URL!);
   async send(mail: Mail) {
-    const { fromName, replyTo, headers, ...rest } = mail;
+    const { fromName, replyTo, headers: ownHeaders, ...rest } = mail;
+    const headers = outgoingHeaders(ownHeaders);
     await this.transport.sendMail({
       ...rest,
       from: fromWithName(fromName),

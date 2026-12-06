@@ -23,6 +23,7 @@ the same machine.
    | `SMTP_URL` / `MAIL_FROM` | `smtps://user:pass@smtp.eu.mailgun.org:465` / `Product <updates@example.com>` (invitations and newsletters) |
    | `ANTHROPIC_API_KEY` | optional: Claude writes newsletter drafts ([Newsletters](newsletters.md)) |
    | `MAILGUN_WEBHOOK_SIGNING_KEY` | optional: records bounces and complaints ([Sending with Mailgun](newsletters.md#sending-with-mailgun)) |
+   | `SES_CONFIGURATION_SET` / `SES_EVENTS_TOPIC_ARN` | optional, when sending through Amazon SES: records bounces and complaints ([Sending with Amazon SES](newsletters.md#sending-with-amazon-ses)) |
    | `FEATHERLOG_TAG` | `latest` (releases) or `edge` (main branch) |
 
    If you pasted an older copy of the compose file into Coolify, paste this one again: Coolify only

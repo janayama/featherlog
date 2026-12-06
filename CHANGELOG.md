@@ -6,6 +6,8 @@ All notable changes to Featherlog are documented here. The format follows [Keep 
 
 ### Added
 
+- **Amazon SES webhooks** (`/api/webhooks/ses`), on par with Mailgun: with `SES_CONFIGURATION_SET`, emails go out with that configuration set and newsletters carry SES message tags; with `SES_EVENTS_TOPIC_ARN`, the SNS-signed Bounce and Complaint events mark subscribers as bounced (and the delivery as failed) or unsubscribe them. Featherlog confirms the SNS subscription itself and rejects messages not signed by SNS for that topic.
+
 - Integrations can publish posts after a delay: **Settings → API & MCP → When an integration publishes a post** has three modes, *Review first* (the review queue, as before), *Publish after a delay* (new: the post is scheduled at least N hours ahead, 24 by default, and the team gets an email to publish it now or take it back to draft) and *Publish right away*. The delay and who gets the email are configurable. Replaces the *Integrations can publish* switch (on → *Publish right away*, off → *Review first*); the API keeps `integrationsCanPublish` as a read-only, deprecated field.
 
 - Integrations can send newsletters, if the workspace allows it (**Settings → API & MCP**, off by default): `send_newsletter` (MCP) and `POST /newsletters/{id}/schedule` schedule a draft (24 hours ahead by default, configurable), and the team (everyone, owners and admins, or a list of addresses) gets a copy by email with **Send now** and **Cancel** buttons. `get_workspace` (MCP) reports pending posts and the last send, so Claude can suggest the next newsletter.

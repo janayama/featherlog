@@ -30,7 +30,7 @@ import { adminNewsletterUrl } from "../api/serializers";
 import { AiWriterError, aiDraft } from "./ai-writer";
 import { basicDraft, linkFor } from "./draft";
 import { newsletterMail, type RenderedEdition, renderEdition } from "./email";
-import { MAILGUN_VARIABLES_HEADER, mailgunVariables } from "./mailgun";
+import { newsletterProviderHeaders } from "./provider-headers";
 
 /** The newsletter's posts, hydrated, in the newsletter's order. */
 async function newsletterPosts(items: { postId: string; position: number }[]) {
@@ -161,13 +161,7 @@ export async function sendNewsletterBatch(
         settings,
         ws,
         unsubscribeOneClickUrl(ws.publicId, token),
-        {
-          [MAILGUN_VARIABLES_HEADER]: mailgunVariables({
-            workspaceId,
-            subscriberId: d.subscriberId,
-            newsletterId,
-          }),
-        },
+        newsletterProviderHeaders({ workspaceId, subscriberId: d.subscriberId, newsletterId }),
       );
       try {
         await mailer.send(mail);

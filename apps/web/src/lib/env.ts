@@ -41,6 +41,34 @@ const schema = z.object({
   NEWSLETTER_RATE_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(120),
   /** Mailgun "HTTP webhook signing key": turns on /api/webhooks/mailgun (bounces, complaints). */
   MAILGUN_WEBHOOK_SIGNING_KEY: z.string().optional(),
+  /**
+   * Amazon SES configuration set: every email names it (`X-SES-CONFIGURATION-SET`) and
+   * newsletters carry the ids SES echoes in its events (`X-SES-MESSAGE-TAGS`). Set it only when
+   * SMTP_URL points at SES.
+   */
+  SES_CONFIGURATION_SET: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined)
+    .refine(
+      (v) => v === undefined || /^[A-Za-z0-9_-]{1,64}$/.test(v),
+      "letters, digits, '_' and '-' only (at most 64)",
+    ),
+  /** Comma-separated SNS topic ARNs whose SES events /api/webhooks/ses accepts (bounces, complaints). */
+  SES_EVENTS_TOPIC_ARN: z
+    .string()
+    .optional()
+    .transform((v) =>
+      (v ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
+    .refine(
+      (arns) =>
+        arns.every((a) => /^arn:aws[a-z-]*:sns:[a-z0-9-]+:\d{12}:[A-Za-z0-9_-]{1,256}$/.test(a)),
+      "each value must be an SNS topic ARN (arn:aws:sns:<region>:<account>:<topic>)",
+    ),
   /** Largest file accepted by `POST /api/v1/uploads`, in MB (the proxy body limit caps it at 100). */
   UPLOAD_MAX_MB: z.coerce.number().positive().max(100).default(15),
   /** Uploads per API key per hour on `POST /api/v1/uploads`. */

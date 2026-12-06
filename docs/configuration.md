@@ -52,6 +52,8 @@ Boolean variables accept `true`/`1` (on) and `false`/`0`/empty (off).
 | `NEWSLETTER_MODEL` | `claude-opus-5-5` | Claude model for newsletter drafts. |
 | `NEWSLETTER_RATE_PER_MINUTE` | `120` | Most newsletter emails sent per minute. Keep it under your SMTP provider's limit. |
 | `MAILGUN_WEBHOOK_SIGNING_KEY` | — | Mailgun's HTTP webhook signing key. Turns on `/api/webhooks/mailgun`, which records bounces, spam complaints and unsubscribes. See [Sending with Mailgun](newsletters.md#sending-with-mailgun). |
+| `SES_CONFIGURATION_SET` | — | Amazon SES configuration set. Every email names it, and newsletter emails carry the ids SES echoes in its bounce and complaint events. Set it only when `SMTP_URL` points at SES. See [Sending with Amazon SES](newsletters.md#sending-with-amazon-ses). |
+| `SES_EVENTS_TOPIC_ARN` | — | Comma-separated SNS topic ARNs that receive the configuration set's events. Turns on `/api/webhooks/ses`, which records bounces and spam complaints. See [Sending with Amazon SES](newsletters.md#sending-with-amazon-ses). |
 
 Newsletters are sent through `SMTP_URL` with `MAIL_FROM`'s address and the workspace's sender name.
 

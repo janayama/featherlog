@@ -51,7 +51,7 @@ Every email has an unsubscribe link and `List-Unsubscribe` / `List-Unsubscribe-P
 
 Unsubscribes are sticky: your app's sync never subscribes the person again. Only an admin can, in **Settings → Subscribers**.
 
-SMTP providers accept a message and bounce it later, so Featherlog only sees those failures through the provider's webhooks. With Mailgun, see below. With other providers, a later bounce isn't recorded, and you can mark the subscriber as unsubscribed in **Settings → Subscribers**.
+SMTP providers accept a message and bounce it later, so Featherlog only sees those failures through the provider's webhooks. With Mailgun or Amazon SES, see below. With other providers, a later bounce isn't recorded, and you can mark the subscriber as unsubscribed in **Settings → Subscribers**.
 
 ## Sending with Mailgun
 
@@ -72,6 +72,34 @@ Each newsletter email carries `X-Mailgun-Variables` with the workspace, subscrib
 - **Permanent failure** (including addresses Mailgun already suppresses): the subscriber becomes **bounced** and the delivery counts as failed on the newsletter. If your app's sync later sends a different email address for that person, they are subscribed again.
 - **Spam complaint** or **unsubscribe**: the subscriber is unsubscribed for good.
 - Temporary failures, other events, and emails that aren't newsletters are ignored. Requests with an invalid or older-than-15-minutes signature get `406`.
+
+## Sending with Amazon SES
+
+SES reports bounces and complaints as events: a **configuration set** publishes them to an **SNS topic**, and an HTTPS subscription on that topic delivers them to Featherlog.
+
+1. In SES, verify a domain only for newsletters (for example `news.example.com`) with Easy DKIM, and publish SPF and DMARC records for it (a custom MAIL FROM domain aligns SPF). Request production access if the account is still in the sandbox.
+2. Create an SNS topic (for example `featherlog-ses-events`) in the same region, and set its **SignatureVersion** attribute to `2` (SHA256, recommended; the default `1` also works). If the topic is encrypted with a KMS key, the key policy must allow SES to use it, or SES drops the events.
+3. Create a configuration set (for example `featherlog`) in the region of the SMTP endpoint below, with an event destination that sends **Bounce** and **Complaint** events to that topic.
+4. Create SMTP credentials (an IAM user allowed to call `ses:SendRawEmail`) and set:
+
+   ```sh
+   SMTP_URL=smtps://SMTP_USERNAME:SMTP_PASSWORD@email-smtp.eu-west-1.amazonaws.com:465
+   MAIL_FROM="Example <updates@news.example.com>"
+   SES_CONFIGURATION_SET=featherlog
+   SES_EVENTS_TOPIC_ARN=arn:aws:sns:eu-west-1:123456789012:featherlog-ses-events
+   ```
+
+   Use your region's SMTP endpoint, and URL-encode the password if it contains `/` or `+`. Both `SES_*` variables are needed: without the configuration set, events arrive without the ids and are ignored. Check the name: SES rejects every email that names a configuration set that doesn't exist in that region.
+5. Deploy, then subscribe `<APP_URL>/api/webhooks/ses` (the `APP_URL` host, not `PUBLIC_URL`) to the topic (protocol **HTTPS**, raw message delivery off). Keep the subscription's delivery retry policy under one hour (the default is about a minute). Featherlog confirms the subscription itself; it shows as **Confirmed** in SNS within a few seconds.
+
+With `SES_CONFIGURATION_SET`, every email Featherlog sends names that configuration set (`X-SES-CONFIGURATION-SET`), and each newsletter email carries `X-SES-MESSAGE-TAGS` with the workspace, subscriber and newsletter ids, which SES echoes in its events and strips before delivery (instead of `X-Mailgun-Variables`). Then:
+
+- **Permanent bounce** (including addresses on the SES account's suppression list): the subscriber becomes **bounced** and the delivery counts as failed on the newsletter, as with Mailgun.
+- **Spam complaint**: the subscriber is unsubscribed for good.
+- Transient and undetermined bounces, other events, and emails that aren't newsletters are ignored. Unsubscribes go through Featherlog's own link and headers, so SES has nothing to report.
+- `/api/webhooks/ses` only accepts messages signed by SNS (with the certificate SNS publishes in the topic's region) for a topic in `SES_EVENTS_TOPIC_ARN`, sent within 70 minutes of now. A missing or bad signature, another topic, or a timestamp outside that window gets `403`; a body over 512 KB gets `413`. If SNS's certificate can't be fetched, it answers `503` and SNS retries. Without `SES_EVENTS_TOPIC_ARN` the endpoint answers `404`.
+
+Set `SES_CONFIGURATION_SET` only when `SMTP_URL` points at SES: other providers would pass the headers on to recipients.
 
 ## Identified readers
 
